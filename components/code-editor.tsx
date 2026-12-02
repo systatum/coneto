@@ -83,6 +83,7 @@ import { go } from "@codemirror/lang-go";
 import { rust } from "@codemirror/lang-rust";
 import { ruby } from "@codemirror/legacy-modes/mode/ruby";
 import { r } from "@codemirror/legacy-modes/mode/r";
+import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { oneDark } from "@codemirror/theme-one-dark";
 
 /**
@@ -141,6 +142,10 @@ function getLanguageExtension(lang: string): Extension {
       return legacy(ruby);
     case "r":
       return legacy(r);
+    case "shell":
+    case "sh":
+    case "bash":
+      return legacy(shell);
     default:
       return [];
   }

@@ -1613,6 +1613,25 @@ describe("RichEditor", () => {
       });
     });
 
+    context("when given json, shell and markdown code blocks", () => {
+      it("labels each block with its language", () => {
+        cy.mount(
+          <ProductRichEditor
+            mode="markdown-editor"
+            codeEditor={{ languageOptions: ["json", "sh", "md"] }}
+            value={
+              '```json\n{"a": 1}\n```\n\n```shell\necho hi\n```\n\n```markdown\n# Title\n```'
+            }
+          />
+        );
+
+        cy.findAllByLabelText("rich-editor-code").should("have.length", 3);
+        cy.findByDisplayValue("JSON").should("exist");
+        cy.findByDisplayValue("Shell").should("exist");
+        cy.findByDisplayValue("Markdown").should("exist");
+      });
+    });
+
     context("complex behavior", () => {
       beforeEach(() => {
         cy.findByLabelText("rich-editor-code").should("not.exist");

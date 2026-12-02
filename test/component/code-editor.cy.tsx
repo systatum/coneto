@@ -209,6 +209,12 @@ describe("CodeEditor", () => {
   });
 
   context("language", () => {
+    it("highlights a shell comment", () => {
+      cy.mount(<ProductCodeEditor value="# note" language="shell" />);
+
+      cy.get(".cm-line").first().find("span").should("have.text", "# note");
+    });
+
     function ExternalLanguageCodeEditor() {
       const [language, setLanguage] = useState<CodeEditorLanguage>("tsx");
 
