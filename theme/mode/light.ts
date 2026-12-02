@@ -209,7 +209,9 @@ const lightStatefulForm = createStatefulFormTheme(lightBody);
 
 const lightStepline = createSteplineTheme(lightBody);
 
-const lightTable = createTableTheme(lightBody);
+const lightTable = createTableTheme(lightBody, {
+  actionButton: lightActionButton,
+});
 
 const lightTextarea = createTextareaTheme(lightBody, lightFieldLane);
 
