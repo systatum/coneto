@@ -163,4 +163,28 @@ describe("Table theme integration", () => {
       });
     });
   });
+
+  it("borders table actions with the dark action button color in dark mode", () => {
+    cy.mountWithoutTheme(
+      <ThemeProvider mode="dark">
+        <Table
+          columns={columns}
+          actions={[
+            {
+              id: "create",
+              caption: "Create",
+              variant: "primary",
+              onClick: () => undefined,
+            },
+          ]}
+        />
+      </ThemeProvider>
+    );
+
+    cy.findByLabelText("action-button").should(
+      "have.css",
+      "border-top-color",
+      "rgb(58, 58, 63)"
+    );
+  });
 });
