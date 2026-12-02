@@ -123,6 +123,26 @@ describe("Radio", () => {
             .and("have.css", "height", "25px");
         });
       });
+
+      context("when given description", () => {
+        it("centers the description below a larger title", () => {
+          cy.mount(
+            <Radio
+              label="Preset"
+              description="Export, compile and run inference step by step"
+              mode="button"
+              highlightOnChecked
+              icon={{
+                image: Ri24HoursFill,
+              }}
+            />
+          );
+          cy.findByText("Preset").should("have.css", "font-size", "14px");
+          cy.findByText("Export, compile and run inference step by step")
+            .should("have.css", "text-align", "center")
+            .and("have.css", "font-size", "12px");
+        });
+      });
     });
 
     context("when given image", () => {

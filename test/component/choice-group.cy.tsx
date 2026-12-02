@@ -12,6 +12,38 @@ describe("ChoiceGroup", () => {
   });
 
   context("Radio", () => {
+    context("when given button mode with uneven descriptions", () => {
+      it("renders every option at the same height", () => {
+        cy.mount(
+          <div style={{ width: "320px" }}>
+            <ChoiceGroup>
+              <Radio
+                mode="button"
+                name="kind"
+                value="preset"
+                label="Preset"
+                description="Export, compile and run inference step by step"
+              />
+              <Radio
+                mode="button"
+                name="kind"
+                value="notebook"
+                label="Notebook"
+                description="Write code"
+              />
+            </ChoiceGroup>
+          </div>
+        );
+
+        cy.findAllByLabelText("radio-label").then(($labels) => {
+          const [first, second] = [...$labels].map(
+            (label) => label.getBoundingClientRect().height
+          );
+          expect(second).to.be.closeTo(first, 1);
+        });
+      });
+    });
+
     context("when given disabled", () => {
       beforeEach(() => {
         cy.window().then((win) => {

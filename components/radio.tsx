@@ -198,7 +198,13 @@ function Radio({
           align-items: center;
           ${bodyStyle}
         `,
-        controlStyle,
+        controlStyle: css`
+          ${rest.mode === "button" &&
+          css`
+            flex-grow: 1;
+          `}
+          ${controlStyle}
+        `,
         containerStyle,
         labelStyle: titleStyle,
         helperArrowStyle,
@@ -302,6 +308,7 @@ const Label = styled.label<{
     css`
       justify-content: center;
       align-items: center;
+      align-self: stretch;
     `}
 
   ${({ $style }) => $style}
@@ -393,18 +400,23 @@ const DescriptionText = styled.span<{
   $isRadio?: boolean;
   $descriptionColor?: string;
 }>`
-  ${({ $highlight }) =>
+  ${({ $highlight, $isRadio }) =>
     $highlight &&
+    $isRadio &&
     css`
       font-size: 14px;
     `}
   color: ${({ $descriptionColor }) => $descriptionColor || "#4b5563"};
 
   ${({ $isRadio }) =>
-    $isRadio &&
-    css`
-      margin-left: 24px;
-    `}
+    $isRadio
+      ? css`
+          margin-left: 24px;
+        `
+      : css`
+          font-size: 12px;
+          text-align: center;
+        `}
   ${({ $style }) => $style};
 `;
 
