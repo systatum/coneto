@@ -116,6 +116,43 @@ describe("CodeEditor", () => {
       cy.shouldHaveEditorFromValue("rich-editor-code", "  a");
     });
 
+    it("indents with four spaces when pressing Tab in python", () => {
+      cy.mount(<ProductCodeEditor language="python" />);
+
+      codebox().realClick().realPress("Tab");
+      codebox().realType("a");
+
+      cy.shouldHaveEditorFromValue("rich-editor-code", "    a");
+    });
+
+    for (const language of ["java", "cpp", "php", "rust"] as const) {
+      it(`indents with four spaces when pressing Tab in ${language}`, () => {
+        cy.mount(<ProductCodeEditor language={language} />);
+
+        codebox().realClick().realPress("Tab");
+        codebox().realType("a");
+
+        cy.shouldHaveEditorFromValue("rich-editor-code", "    a");
+      });
+    }
+
+    it("indents with a tab when pressing Tab in go", () => {
+      cy.mount(<ProductCodeEditor language="go" />);
+
+      codebox().realClick().realPress("Tab");
+      codebox().realType("a");
+
+      cy.shouldHaveEditorFromValue("rich-editor-code", "\ta");
+    });
+
+    it("indents a python block body with four spaces", () => {
+      cy.mount(<ProductCodeEditor value="def foo():" language="python" />);
+
+      codebox().realClick().type("{end}{enter}bar");
+
+      cy.shouldHaveEditorFromValue("rich-editor-code", "def foo():\n    bar");
+    });
+
     it("keeps the previous line indentation on Enter", () => {
       cy.mount(<ProductCodeEditor value="  foo" />);
 
@@ -138,7 +175,7 @@ describe("CodeEditor", () => {
       codebox().realClick().type("{end}{enter}let i = 0;");
 
       cy.get(".cm-line").should(($lines) => {
-        expect($lines.eq(1).text()).to.eq("  let i = 0;");
+        expect($lines.eq(1).text()).to.eq("    let i = 0;");
       });
     });
 
@@ -162,8 +199,8 @@ describe("CodeEditor", () => {
         .type("func a() {{}{enter}let i = 0;{enter}let j = 1;");
 
       cy.get(".cm-line").should(($lines) => {
-        expect($lines.eq(1).text()).to.eq("  let i = 0;");
-        expect($lines.eq(2).text()).to.eq("  let j = 1;");
+        expect($lines.eq(1).text()).to.eq("\tlet i = 0;");
+        expect($lines.eq(2).text()).to.eq("\tlet j = 1;");
       });
     });
 
@@ -171,7 +208,9 @@ describe("CodeEditor", () => {
       cy.mount(
         <ProductCodeEditor
           language="rust"
-          value={"func a() {\n  match x {\n    _ => foo(),\n  }\n  bar();\n}"}
+          value={
+            "func a() {\n    match x {\n        _ => foo(),\n    }\n    bar();\n}"
+          }
         />
       );
 
@@ -179,7 +218,7 @@ describe("CodeEditor", () => {
       codebox().type("{end}{enter}baz();");
 
       cy.get(".cm-line").should(($lines) => {
-        expect($lines.eq(4).text()).to.eq("  baz();");
+        expect($lines.eq(4).text()).to.eq("    baz();");
       });
     });
 
@@ -202,8 +241,8 @@ describe("CodeEditor", () => {
         .type("func a() {{}{enter}const i = 0;{enter}const j = 1;");
 
       cy.get(".cm-line").should(($lines) => {
-        expect($lines.eq(1).text()).to.eq("  const i = 0;");
-        expect($lines.eq(2).text()).to.eq("  const j = 1;");
+        expect($lines.eq(1).text()).to.eq("    const i = 0;");
+        expect($lines.eq(2).text()).to.eq("    const j = 1;");
       });
     });
   });

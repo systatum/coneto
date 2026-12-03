@@ -86,12 +86,16 @@ import { r } from "@codemirror/legacy-modes/mode/r";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { oneDark } from "@codemirror/theme-one-dark";
 
-/**
- * Resolves a language identifier (as used throughout this file / the
- * combobox `options`) to the matching CodeMirror `LanguageSupport`
- * extension. Anything unrecognized falls back to plain text (no
- * highlighting)
- */
+/** Four-space indent, overriding the default two. */
+const fourSpaceIndent = Prec.high([
+  EditorState.tabSize.of(4),
+  indentUnit.of("    "),
+]);
+
+/** Tab indent, as gofmt writes Go. */
+const tabIndent = Prec.high([EditorState.tabSize.of(4), indentUnit.of("\t")]);
+
+/** Maps a language id to its CodeMirror support; unknown ids get none. */
 function getLanguageExtension(lang: string): Extension {
   // Legacy modes type their parser against their own streamparser copy.
   const legacy = (parser: unknown) =>
@@ -120,23 +124,23 @@ function getLanguageExtension(lang: string): Extension {
       return htmlLanguage();
     case "python":
     case "py":
-      return python();
+      return [python(), fourSpaceIndent];
     case "markdown":
     case "md":
       return markdown();
     case "cpp":
-      return cpp();
+      return [cpp(), fourSpaceIndent];
     case "sql":
       return sql();
     case "java":
-      return java();
+      return [java(), fourSpaceIndent];
     case "php":
-      return php();
+      return [php(), fourSpaceIndent];
     case "go":
-      return go();
+      return [go(), tabIndent];
     case "rust":
     case "rs":
-      return rust();
+      return [rust(), fourSpaceIndent];
     case "ruby":
     case "rb":
       return legacy(ruby);
