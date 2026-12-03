@@ -268,10 +268,8 @@ function CodeEditor({
   const readOnlyCompartment = useRef(new Compartment()).current;
 
   const updateHeight = (view: EditorView) => {
-    const lineCount = view.state.doc.lines;
-    const lineHeight = 20;
-    const padding = 20;
-    const newHeight = Math.max(60, lineCount * lineHeight + padding);
+    // Measured, since lines render shorter than any fixed guess.
+    const newHeight = Math.max(60, Math.ceil(view.contentHeight));
     if (containerRef.current) {
       containerRef.current.style.height = `${newHeight}px`;
     }
@@ -403,8 +401,10 @@ function CodeEditor({
             },
           }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
+            if (update.docChanged || update.heightChanged) {
               updateHeight(update.view);
+            }
+            if (update.docChanged) {
               onChangeRef.current?.(
                 update.state.doc.toString(),
                 langRef.current

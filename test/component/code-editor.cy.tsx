@@ -419,6 +419,29 @@ describe("CodeEditor", () => {
     });
   });
 
+  context("height", () => {
+    it("ends right after the last line of long code", () => {
+      const lines = 85;
+      const code = Array.from({ length: lines }, (_, i) => `x = ${i}`).join(
+        "\n"
+      );
+      cy.mount(<ProductCodeEditor value={code} language="python" />);
+
+      cy.get(".cm-line")
+        .first()
+        .then(($line) => {
+          const lineHeight = $line[0].getBoundingClientRect().height;
+          // Every line plus the content's 10px top and bottom padding.
+          const expected = lines * lineHeight + 20;
+
+          cy.get(".cm-editor").should(($editor) => {
+            const height = $editor[0].getBoundingClientRect().height;
+            expect(height).to.be.closeTo(expected, 4);
+          });
+        });
+    });
+  });
+
   context("completion", () => {
     it("shows the completion popup outside the editor height", () => {
       cy.mount(<ProductCodeEditor />);
