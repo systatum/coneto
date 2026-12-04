@@ -83,14 +83,19 @@ import { go } from "@codemirror/lang-go";
 import { rust } from "@codemirror/lang-rust";
 import { ruby } from "@codemirror/legacy-modes/mode/ruby";
 import { r } from "@codemirror/legacy-modes/mode/r";
+import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { oneDark } from "@codemirror/theme-one-dark";
 
-/**
- * Resolves a language identifier (as used throughout this file / the
- * combobox `options`) to the matching CodeMirror `LanguageSupport`
- * extension. Anything unrecognized falls back to plain text (no
- * highlighting)
- */
+/** Four-space indent, overriding the default two. */
+const fourSpaceIndent = Prec.high([
+  EditorState.tabSize.of(4),
+  indentUnit.of("    "),
+]);
+
+/** Tab indent, as gofmt writes Go. */
+const tabIndent = Prec.high([EditorState.tabSize.of(4), indentUnit.of("\t")]);
+
+/** Maps a language id to its CodeMirror support; unknown ids get none. */
 function getLanguageExtension(lang: string): Extension {
   // Legacy modes type their parser against their own streamparser copy.
   const legacy = (parser: unknown) =>
@@ -119,28 +124,32 @@ function getLanguageExtension(lang: string): Extension {
       return htmlLanguage();
     case "python":
     case "py":
-      return python();
+      return [python(), fourSpaceIndent];
     case "markdown":
     case "md":
       return markdown();
     case "cpp":
-      return cpp();
+      return [cpp(), fourSpaceIndent];
     case "sql":
       return sql();
     case "java":
-      return java();
+      return [java(), fourSpaceIndent];
     case "php":
-      return php();
+      return [php(), fourSpaceIndent];
     case "go":
-      return go();
+      return [go(), tabIndent];
     case "rust":
     case "rs":
-      return rust();
+      return [rust(), fourSpaceIndent];
     case "ruby":
     case "rb":
       return legacy(ruby);
     case "r":
       return legacy(r);
+    case "shell":
+    case "sh":
+    case "bash":
+      return legacy(shell);
     default:
       return [];
   }
@@ -259,10 +268,8 @@ function CodeEditor({
   const readOnlyCompartment = useRef(new Compartment()).current;
 
   const updateHeight = (view: EditorView) => {
-    const lineCount = view.state.doc.lines;
-    const lineHeight = 20;
-    const padding = 20;
-    const newHeight = Math.max(60, lineCount * lineHeight + padding);
+    // Measured, since lines render shorter than any fixed guess.
+    const newHeight = Math.max(60, Math.ceil(view.contentHeight));
     if (containerRef.current) {
       containerRef.current.style.height = `${newHeight}px`;
     }
@@ -394,8 +401,10 @@ function CodeEditor({
             },
           }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
+            if (update.docChanged || update.heightChanged) {
               updateHeight(update.view);
+            }
+            if (update.docChanged) {
               onChangeRef.current?.(
                 update.state.doc.toString(),
                 langRef.current

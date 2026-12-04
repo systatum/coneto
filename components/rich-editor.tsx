@@ -98,6 +98,9 @@ export const RichEditorCodeLanguage = {
   Java: "java",
   HTML: "html",
   CSS: "css",
+  JSON: "json",
+  Markdown: "md",
+  Shell: "sh",
   Text: "txt",
 } as const;
 
@@ -120,6 +123,9 @@ export const TranslatedRichEditorCodeLanguage: Record<
   java: "Java",
   html: "HTML",
   css: "CSS",
+  json: "JSON",
+  md: "Markdown",
+  sh: "Shell",
   txt: "Text",
 };
 
@@ -136,6 +142,9 @@ export const CodeLanguageEquivalent = {
   java: "java",
   html: "html",
   css: "css",
+  json: "json",
+  md: "markdown",
+  sh: "shell",
   txt: "plaintext",
 } as const;
 
