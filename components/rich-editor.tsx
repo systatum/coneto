@@ -613,6 +613,13 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
     if (allowAligning) addAlignedBlockRules(turndownService);
 
+    // Save images in the syntax they came in, so only Markdown images go back to ![]().
+    turndownService.addRule("htmlImage", {
+      filter: (node) =>
+        node.nodeName === "IMG" && !node.hasAttribute(MARKDOWN_IMAGE_FLAG),
+      replacement: (_content, node) => (node as HTMLElement).outerHTML,
+    });
+
     CodeEditor.addFencedCodeMarkedExtension();
 
     const isLegal = isLegalDocument(value);
@@ -635,6 +642,11 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         em(token) {
           if (!allowItalic) return this.parser.parseInline(token.tokens);
           return false;
+        },
+        image(token) {
+          const html = marked.Renderer.prototype.image.call(this, token);
+
+          return html.replace(/^<img /, `<img ${MARKDOWN_IMAGE_FLAG} `);
         },
         del(token) {
           if (!allowStrikethrough) return this.parser.parseInline(token.tokens);
@@ -3553,6 +3565,8 @@ const addHtmlTableRule = (service: TurndownService) => {
   });
 };
 
+const MARKDOWN_IMAGE_FLAG = "data-markdown-image";
+
 const TextAlignment = {
   Left: "left",
   Center: "center",
@@ -3770,6 +3784,7 @@ const FORMATTED_PARAGRAPH_SELECTOR = [
   "em",
   "input",
   "strong",
+  "img",
   "[data-token-start]",
 ].join(", ");
 

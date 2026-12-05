@@ -1012,6 +1012,61 @@ describe("RichEditor", () => {
       });
     });
 
+    context("images", () => {
+      it("saves an html image as written", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(
+          <ProductRichEditor value='Hi <img src="pic.png" alt="pic" width="48">' />
+        );
+
+        cy.findByRole("textbox").click().realType("!");
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          'Hi <img src="pic.png" alt="pic" width="48">!'
+        );
+      });
+
+      it("saves a markdown image as written", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value="Hi ![pic](pic.png)" />);
+
+        cy.findByRole("textbox").click().realType("!");
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          "Hi ![pic](pic.png)!"
+        );
+      });
+
+      it("keeps a paragraph that holds only an image", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value={"Hi\n\n![pic](pic.png)"} />);
+
+        cy.findByText("Hi").click().realType("!");
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          "Hi!\n  \n![pic](pic.png)"
+        );
+      });
+    });
+
     context("allowUnorderedList", () => {
       context("with true and typing", () => {
         it("renders the markdown with *", () => {
