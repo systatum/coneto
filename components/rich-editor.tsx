@@ -692,6 +692,9 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       // Track previous token so we can detect
       // blank lines that appear immediately after headings.
       walkTokens(token) {
+        // Drop GFM task lists, since the editor renders its own checkbox from the [ ] text.
+        if (token.type === "list_item") token.task = false;
+
         if (
           token.type === "space" &&
           token.raw.length >= 2 &&

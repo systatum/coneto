@@ -1014,6 +1014,21 @@ describe("RichEditor", () => {
       });
     });
 
+    context("task list", () => {
+      it("renders one checkbox per task item", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowCheckBoxes: true }}
+            value={"1. [ ] first\n2. [x] second"}
+          />
+        );
+
+        cy.findByRole("textbox")
+          .find("input[type=checkbox]")
+          .should("have.length", 2);
+      });
+    });
+
     context("images", () => {
       it("saves an html image as written", () => {
         cy.window().then((win) => {
