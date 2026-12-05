@@ -1015,6 +1015,63 @@ describe("RichEditor", () => {
             '<ul><li style="text-align: center;">Test</li></ul>'
           );
         });
+        it("saves bold in an aligned block as <strong>", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click().type("{selectall}");
+          cy.findByLabelText("rich-editor-toolbar-bold").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;"><strong>Test</strong></p>'
+          );
+        });
+
+        it("saves strikethrough in an aligned block as <del>", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click().type("{selectall}");
+          cy.findByLabelText("rich-editor-toolbar-strikethrough").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;"><del>Test</del></p>'
+          );
+        });
+
+        it("drops disallowed bold from an aligned block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(
+            <ProductRichEditor
+              formatting={{ allowBold: false }}
+              value='<p style="text-align: center;"><strong>Test</strong></p>'
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("!");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;">Test!</p>'
+          );
+        });
       });
 
       context("with false and typing", () => {

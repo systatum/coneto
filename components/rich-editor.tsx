@@ -889,6 +889,8 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
     // Unwrap disallowed tags kept as raw HTML, since they skip the marked renderers.
     const removeDisallowedFormatting = (root: HTMLElement) => {
+      if (!allowBold) unwrapElements(root, "b, strong");
+      if (!allowItalic) unwrapElements(root, "i, em");
       if (!allowUnderline) unwrapElements(root, "u");
       if (!allowStrikethrough) unwrapElements(root, "del, s, strike");
       if (!allowAligning) clearBlockAlignments(root);
@@ -3847,6 +3849,20 @@ const isAlignedBlock = (node: Node): boolean => {
   );
 };
 
+// Maps browser formatting tags to the ones the Markdown path renders.
+const MARKDOWN_EQUIVALENT_TAGS: Record<string, string> = {
+  b: "strong",
+  i: "em",
+  "s, strike": "del",
+};
+
+const renameElement = (element: Element, tagName: string) => {
+  const renamed = document.createElement(tagName);
+
+  renamed.replaceChildren(...Array.from(element.childNodes));
+  element.replaceWith(renamed);
+};
+
 // Rewrites every block alignment as a lone inline text-align so saved HTML stays uniform.
 const toAlignedHtml = (root: HTMLElement): string => {
   const clone = root.cloneNode(true) as HTMLElement;
@@ -3858,6 +3874,12 @@ const toAlignedHtml = (root: HTMLElement): string => {
     block.removeAttribute("align");
     block.removeAttribute("style");
     block.style.textAlign = alignment;
+  });
+
+  Object.entries(MARKDOWN_EQUIVALENT_TAGS).forEach(([selector, tagName]) => {
+    clone.querySelectorAll(selector).forEach((element) => {
+      renameElement(element, tagName);
+    });
   });
 
   return clone.outerHTML;
