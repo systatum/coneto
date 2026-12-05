@@ -219,7 +219,7 @@ const x = 1;
 - \`toolbarPosition\` — \`top\` | \`bottom\`
 - \`toolbarRightPanel\` — Custom React node
 - \`autogrow\` — Enable dynamic height
-- \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message.
+- \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message. \`RichEditor.embedFile(file, { maxBytes })\` reads a file as a data URL for embedding, and rejects files over \`maxBytes\`, which defaults to 1 MB.
 - \`height\` — Fixed height
 - \`styles\` — Custom styling overrides
 - \`codeEditor\` — Code editor configuration
@@ -820,6 +820,13 @@ async function uploadToMemory(args: RichEditorFileDroppedArgs) {
   return `<img src="${url}" alt="${file.name}" width="240">`;
 }
 
+async function embedImage(args: RichEditorFileDroppedArgs) {
+  const { file } = args;
+  const dataUrl = await RichEditor.embedFile(file, { maxBytes: 512 * 1024 });
+
+  return `<img src="${dataUrl}" alt="${file.name}" width="240">`;
+}
+
 async function toFileToken(args: RichEditorFileDroppedArgs) {
   return `<{file:${args.file.name}}>`;
 }
@@ -839,6 +846,13 @@ export const WithFile: Story = {
         fileAttacher={{
           accept: "image/*",
           onFileDropped: uploadToMemory,
+        }}
+      />
+      <FileExample
+        title="Embedded"
+        fileAttacher={{
+          accept: "image/*",
+          onFileDropped: embedImage,
         }}
       />
       <FileExample

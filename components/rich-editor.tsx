@@ -217,6 +217,7 @@ interface RichEditorComponent
   Base: typeof BaseRichEditor;
   cleanupHtml: typeof cleanupHtml;
   cleanSpacing: typeof cleanSpacing;
+  embedFile: typeof embedFile;
 }
 
 export interface RichEditorRef {
@@ -3673,6 +3674,44 @@ const addHtmlTableRule = (service: TurndownService) => {
 
 const MARKDOWN_IMAGE_FLAG = "data-markdown-image";
 
+export interface EmbedFileOptions {
+  maxBytes?: number;
+}
+
+const DEFAULT_EMBED_MAX_BYTES = 1024 * 1024;
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB"];
+
+const formatByteSize = (bytes: number): string => {
+  const exponent = Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024));
+  const unitIndex = Math.min(exponent, BYTE_UNITS.length - 1);
+  const size = Number((bytes / 1024 ** unitIndex).toFixed(1));
+
+  return `${size} ${BYTE_UNITS[unitIndex]}`;
+};
+
+// Reads a file as a data URL for embedding, rejecting files over the size cap.
+const embedFile = (
+  file: File,
+  options: EmbedFileOptions = {}
+): Promise<string> => {
+  const { maxBytes = DEFAULT_EMBED_MAX_BYTES } = options;
+
+  if (file.size > maxBytes) {
+    const limit = formatByteSize(maxBytes);
+
+    return Promise.reject(new Error(`${file.name} is larger than ${limit}`));
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+};
+
 const TextAlignment = {
   Left: "left",
   Center: "center",
@@ -4321,5 +4360,6 @@ RichEditor.translatedCodeLanguage = TranslatedRichEditorCodeLanguage;
 RichEditor.Base = BaseRichEditor;
 RichEditor.cleanupHtml = cleanupHtml;
 RichEditor.cleanSpacing = cleanSpacing;
+RichEditor.embedFile = embedFile;
 
 export { RichEditor };

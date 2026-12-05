@@ -1176,6 +1176,27 @@ describe("RichEditor", () => {
       });
     });
 
+    context("embedFile", () => {
+      const greeting = new File(["hi"], "greeting.txt", { type: "text/plain" });
+
+      it("reads the file as a data url", () => {
+        cy.wrap(RichEditor.embedFile(greeting)).should(
+          "eq",
+          "data:text/plain;base64,aGk="
+        );
+      });
+
+      it("rejects a file larger than maxBytes", () => {
+        const embedding = RichEditor.embedFile(greeting, { maxBytes: 1 });
+        const reason = embedding.then(
+          () => "",
+          (error: Error) => error.message
+        );
+
+        cy.wrap(reason).should("eq", "greeting.txt is larger than 1 B");
+      });
+    });
+
     context("allowUnorderedList", () => {
       context("with true and typing", () => {
         it("renders the markdown with *", () => {
