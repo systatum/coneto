@@ -432,19 +432,13 @@ describe("RichEditor", () => {
   });
 
   context("formatting rule", () => {
-    it("keeps GFM strikethrough disabled", () => {
-      cy.mount(<ProductRichEditor value="~~gone~~" />);
-
-      cy.get("del").should("not.exist");
-      cy.findByRole("textbox").should("contain.text", "gone");
-    });
-
     it("renders except checkboxes and code", () => {
       cy.mount(<ProductRichEditor />);
 
       cy.findByLabelText("rich-editor-toolbar-bold").should("exist");
       cy.findByLabelText("rich-editor-toolbar-italic").should("exist");
       cy.findByLabelText("rich-editor-toolbar-underline").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-strikethrough").should("exist");
       cy.findByLabelText("rich-editor-toolbar-ordered-list").should("exist");
       cy.findByLabelText("rich-editor-toolbar-unordered-list").should("exist");
       cy.findByLabelText("rich-editor-toolbar-heading-menu").should("exist");
@@ -465,6 +459,7 @@ describe("RichEditor", () => {
               allowOrderedList: false,
               allowTable: false,
               allowUnderline: false,
+              allowStrikethrough: false,
               allowUnorderedList: false,
             }}
           />
@@ -473,6 +468,9 @@ describe("RichEditor", () => {
         cy.findByLabelText("rich-editor-toolbar-bold").should("not.exist");
         cy.findByLabelText("rich-editor-toolbar-italic").should("not.exist");
         cy.findByLabelText("rich-editor-toolbar-underline").should("not.exist");
+        cy.findByLabelText("rich-editor-toolbar-strikethrough").should(
+          "not.exist"
+        );
         cy.findByLabelText("rich-editor-toolbar-ordered-list").should(
           "not.exist"
         );
@@ -753,6 +751,91 @@ describe("RichEditor", () => {
                 allowUnderline: false,
               }}
               value="<u>Test</u>"
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByRole("textbox")
+            .invoke("html")
+            .then((html) => html.replace(/\n/g, ""))
+            .should("eq", "<p>Test123</p>");
+        });
+      });
+    });
+
+    context("allowStrikethrough", () => {
+      context("with true and typing", () => {
+        it("renders the markdown with ~~", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="~Test~" />);
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "~~Test123~~");
+        });
+
+        it("renders the html with <del>", () => {
+          cy.mount(<ProductRichEditor value="~Test~" />);
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByRole("textbox")
+            .invoke("html")
+            .then((html) => html.replace(/\n/g, ""))
+            .should("eq", "<p><del>Test123</del></p>");
+        });
+
+        it("serializes the toolbar strikethrough as ~~", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-strikethrough").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "~~Test~~");
+        });
+      });
+
+      context("with false and typing", () => {
+        it("renders the markdown without ~", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowStrikethrough: false,
+              }}
+              value="~Test~"
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "Test123");
+        });
+
+        it("renders the html without <del>", () => {
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowStrikethrough: false,
+              }}
+              value="<del>Test</del>"
             />
           );
 

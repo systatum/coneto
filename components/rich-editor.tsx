@@ -22,6 +22,7 @@ import {
   RiListOrdered,
   RiListUnordered,
   RiPaintFill,
+  RiStrikethrough,
   RiTableLine,
   RiUnderline,
 } from "@remixicon/react";
@@ -40,6 +41,7 @@ export interface RichEditorFormatting {
   allowBold?: boolean;
   allowItalic?: boolean;
   allowUnderline?: boolean;
+  allowStrikethrough?: boolean;
   allowOrderedList?: boolean;
   allowUnorderedList?: boolean;
   allowCheckBoxes?: boolean;
@@ -358,6 +360,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       allowBold = true,
       allowItalic = true,
       allowUnderline = true,
+      allowStrikethrough = true,
       allowOrderedList = true,
       allowUnorderedList = true,
       allowCheckBoxes = false,
@@ -590,6 +593,18 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       });
     }
 
+    if (!allowStrikethrough) {
+      turndownService.addRule("disallowedStrikethrough", {
+        filter: ["del", "s", "strike"],
+        replacement: (content) => content,
+      });
+    } else {
+      turndownService.addRule("strikethrough", {
+        filter: ["del", "s", "strike"],
+        replacement: (content) => `~~${content}~~`,
+      });
+    }
+
     CodeEditor.addFencedCodeMarkedExtension();
 
     const isLegal = isLegalDocument(value);
@@ -597,7 +612,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     let prevWalkToken: any = null;
 
     marked.use({
-      // Enable GFM for table parsing, while strikethrough stays disabled below.
+      // Enable GFM for table parsing and strikethrough.
       gfm: true,
       breaks: true,
       // Disable the built-in strong/em/list renderers when the
@@ -614,7 +629,8 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
           return false;
         },
         del(token) {
-          return this.parser.parseInline(token.tokens);
+          if (!allowStrikethrough) return this.parser.parseInline(token.tokens);
+          return false;
         },
         list(token) {
           if (
@@ -827,6 +843,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     // Unwrap disallowed tags kept as raw HTML, since they skip the marked renderers.
     const removeDisallowedFormatting = (root: HTMLElement) => {
       if (!allowUnderline) unwrapElements(root, "u");
+      if (!allowStrikethrough) unwrapElements(root, "del, s, strike");
     };
 
     const handleEditorChange = () => {
@@ -953,6 +970,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       bold: false,
       italic: false,
       underline: false,
+      strikethrough: false,
     });
 
     const updateFormatStates = () => {
@@ -965,7 +983,12 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
       if (!node || !editorRef.current.contains(node)) {
         setIsInTableCell(false);
-        setFormatStates({ bold: false, italic: false, underline: false });
+        setFormatStates({
+          bold: false,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+        });
         return;
       }
 
@@ -984,11 +1007,13 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         const bold = document.queryCommandState("bold");
         const italic = document.queryCommandState("italic");
         const underline = document.queryCommandState("underline");
+        const strikethrough = document.queryCommandState("strikeThrough");
 
         setFormatStates({
           bold,
           italic,
           underline,
+          strikethrough,
         });
       } catch (error) {
         console.warn("Error checking command state:", error);
@@ -1349,6 +1374,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         | "bold"
         | "italic"
         | "underline"
+        | "strikeThrough"
         | "insertOrderedList"
         | "insertUnorderedList"
         | "checkbox"
@@ -1359,6 +1385,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       if (command === "bold" && !allowBold) return;
       if (command === "italic" && !allowItalic) return;
       if (command === "underline" && !allowUnderline) return;
+      if (command === "strikeThrough" && !allowStrikethrough) return;
       if (command === "insertOrderedList" && !allowOrderedList) return;
       if (command === "insertUnorderedList" && !allowUnorderedList) return;
       if (command === "checkbox" && !allowCheckBoxes) return;
@@ -1411,7 +1438,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         return;
       }
 
-      if (command === "underline") {
+      if (command === "underline" || command === "strikeThrough") {
         if (sel && sel.rangeCount && sel.isCollapsed) {
           applyInlineStyleToWord(command);
         } else {
@@ -2483,6 +2510,15 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     isActive={formatStates.underline}
                     icon={{ image: RiUnderline }}
                     onClick={() => handleCommand("underline")}
+                  />
+                )}
+
+                {allowStrikethrough && (
+                  <RichEditorToolbarButton
+                    ariaLabel="rich-editor-toolbar-strikethrough"
+                    isActive={formatStates.strikethrough}
+                    icon={{ image: RiStrikethrough }}
+                    onClick={() => handleCommand("strikeThrough")}
                   />
                 )}
 
@@ -3559,6 +3595,28 @@ function syncCheckboxStates(container: HTMLElement) {
 // This ensures ordered and unordered lists are not wrapped with <div> or <p>,
 // since semantically <ul>/<ol> should not be wrapped by those tags.
 // Remove unnecessary <span> with font-size when deleting from a heading line to a paragraph
+// Lists the content that keeps a paragraph intact when cleanup flattens plain text.
+const FORMATTED_PARAGRAPH_SELECTOR = [
+  "ul",
+  "ol",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "b",
+  "i",
+  "u",
+  "s",
+  "del",
+  "strike",
+  "em",
+  "input",
+  "strong",
+  "[data-token-start]",
+].join(", ");
+
 const cleanupHtml = (html: string): string => {
   const container = document.createElement("div");
   container.innerHTML = html;
@@ -3602,12 +3660,7 @@ const cleanupHtml = (html: string): string => {
   });
 
   Array.from(container.querySelectorAll("p")).forEach((p) => {
-    if (
-      p.querySelector(
-        "ul, ol, h1, h2, h3, h4, h5, h6, b, i, u, em, input, strong, [data-token-start]"
-      )
-    )
-      return;
+    if (p.querySelector(FORMATTED_PARAGRAPH_SELECTOR)) return;
 
     const frag = document.createDocumentFragment();
     let buffer = "";
@@ -3670,8 +3723,10 @@ const cleanupHtml = (html: string): string => {
   return container.innerHTML;
 };
 
-// To apply instyle to word bold, italic or underline
-const applyInlineStyleToWord = (style: "bold" | "italic" | "underline") => {
+// Applies an inline style such as bold or strikethrough to the word at the caret.
+const applyInlineStyleToWord = (
+  style: "bold" | "italic" | "underline" | "strikeThrough"
+) => {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) return;
 
