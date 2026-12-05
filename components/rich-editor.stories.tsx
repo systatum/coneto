@@ -103,6 +103,7 @@ By default, all formatting options are enabled except checkboxes.
 | \`allowItalic\` | \`true\` | Enables italic formatting (\`*text*\`). |
 | \`allowUnderline\` | \`true\` | Enables underline formatting (\`<u>text</u>\`). |
 | \`allowStrikethrough\` | \`true\` | Enables strikethrough formatting (\`~text~\` or \`~~text~~\`). |
+| \`allowAligning\` | \`true\` | Enables left, center, right, and justify alignment, saved as HTML blocks with an inline text-align. |
 | \`allowOrderedList\` | \`true\` | Enables ordered lists (\`1. Item\`). |
 | \`allowUnorderedList\` | \`true\` | Enables unordered lists (\`- Item\` or \`* Item\`). |
 | \`allowCheckBoxes\` | \`false\` | Enables Markdown task lists (\`[ ]\` and \`[x]\`). |

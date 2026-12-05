@@ -416,10 +416,11 @@ describe("RichEditor", () => {
         <ProductRichEditor mode={RichEditorMode.MarkdownEditor} value="" />
       );
 
+      cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
+
+      // Measures the button after opening, since an overflowing menu scrolls the page.
       cy.findByLabelText("rich-editor-toolbar-heading-menu").then(($button) => {
         const button = $button[0].getBoundingClientRect();
-
-        cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
 
         cy.findByLabelText("tip-menu").then(($menu) => {
           const menu = $menu[0].getBoundingClientRect();
@@ -439,6 +440,10 @@ describe("RichEditor", () => {
       cy.findByLabelText("rich-editor-toolbar-italic").should("exist");
       cy.findByLabelText("rich-editor-toolbar-underline").should("exist");
       cy.findByLabelText("rich-editor-toolbar-strikethrough").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-left").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-center").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-right").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-justify").should("exist");
       cy.findByLabelText("rich-editor-toolbar-ordered-list").should("exist");
       cy.findByLabelText("rich-editor-toolbar-unordered-list").should("exist");
       cy.findByLabelText("rich-editor-toolbar-heading-menu").should("exist");
@@ -460,6 +465,7 @@ describe("RichEditor", () => {
               allowTable: false,
               allowUnderline: false,
               allowStrikethrough: false,
+              allowAligning: false,
               allowUnorderedList: false,
             }}
           />
@@ -469,6 +475,18 @@ describe("RichEditor", () => {
         cy.findByLabelText("rich-editor-toolbar-italic").should("not.exist");
         cy.findByLabelText("rich-editor-toolbar-underline").should("not.exist");
         cy.findByLabelText("rich-editor-toolbar-strikethrough").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-left").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-center").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-right").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-justify").should(
           "not.exist"
         );
         cy.findByLabelText("rich-editor-toolbar-ordered-list").should(
@@ -836,6 +854,151 @@ describe("RichEditor", () => {
                 allowStrikethrough: false,
               }}
               value="<del>Test</del>"
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByRole("textbox")
+            .invoke("html")
+            .then((html) => html.replace(/\n/g, ""))
+            .should("eq", "<p>Test123</p>");
+        });
+      });
+    });
+
+    context("allowAligning", () => {
+      const centeredParagraph = '<p style="text-align: center;">Test</p>';
+
+      context("with true and typing", () => {
+        it("renders the markdown with the aligned html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;">Test123</p>'
+          );
+        });
+
+        it("marks the alignment of the block under the caret", () => {
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click();
+
+          cy.findByLabelText("rich-editor-toolbar-align-center").should(
+            "have.attr",
+            "aria-pressed",
+            "true"
+          );
+        });
+
+        it("serializes the toolbar justify as an aligned html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-justify").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: justify;">Test</p>'
+          );
+        });
+
+        it("serializes the toolbar left alignment as plain markdown", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-left").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "Test");
+        });
+
+        it("serializes an aligned heading as an html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="## Title" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-right").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<h2 style="text-align: right;">Title</h2>'
+          );
+        });
+
+        it("serializes a list with an aligned item as an html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="* Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-center").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<ul><li style="text-align: center;">Test</li></ul>'
+          );
+        });
+      });
+
+      context("with false and typing", () => {
+        it("renders the markdown without the alignment", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowAligning: false,
+              }}
+              value={centeredParagraph}
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "Test123");
+        });
+
+        it("renders the html without the alignment", () => {
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowAligning: false,
+              }}
+              value={centeredParagraph}
             />
           );
 

@@ -11,6 +11,10 @@ import React, {
   useState,
 } from "react";
 import {
+  RiAlignCenter,
+  RiAlignJustify,
+  RiAlignLeft,
+  RiAlignRight,
   RiBold,
   RiCheckboxLine,
   RiCodeSSlashLine,
@@ -42,6 +46,7 @@ export interface RichEditorFormatting {
   allowItalic?: boolean;
   allowUnderline?: boolean;
   allowStrikethrough?: boolean;
+  allowAligning?: boolean;
   allowOrderedList?: boolean;
   allowUnorderedList?: boolean;
   allowCheckBoxes?: boolean;
@@ -361,6 +366,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       allowItalic = true,
       allowUnderline = true,
       allowStrikethrough = true,
+      allowAligning = true,
       allowOrderedList = true,
       allowUnorderedList = true,
       allowCheckBoxes = false,
@@ -605,6 +611,8 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       });
     }
 
+    if (allowAligning) addAlignedBlockRules(turndownService);
+
     CodeEditor.addFencedCodeMarkedExtension();
 
     const isLegal = isLegalDocument(value);
@@ -844,6 +852,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const removeDisallowedFormatting = (root: HTMLElement) => {
       if (!allowUnderline) unwrapElements(root, "u");
       if (!allowStrikethrough) unwrapElements(root, "del, s, strike");
+      if (!allowAligning) clearBlockAlignments(root);
     };
 
     const handleEditorChange = () => {
@@ -966,6 +975,10 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const [customCellColor, setCustomCellColor] = useState("#ffffff");
     const [customTableColors, setCustomTableColors] = useState<string[]>([]);
 
+    const [caretAlignment, setCaretAlignment] = useState<TextAlignment>(
+      TextAlignment.Left
+    );
+
     const [formatStates, setFormatStates] = useState({
       bold: false,
       italic: false,
@@ -1002,6 +1015,12 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       if (cell) {
         activeTableCellRef.current = cell;
       }
+
+      const block = element?.closest<HTMLElement>(ALIGNABLE_BLOCK_SELECTOR);
+      const alignment = block
+        ? toTextAlignment(getComputedStyle(block).textAlign)
+        : TextAlignment.Left;
+      setCaretAlignment(alignment);
 
       try {
         const bold = document.queryCommandState("bold");
@@ -1450,6 +1469,15 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       }
 
       document.execCommand(command);
+      handleEditorChange();
+    };
+
+    const handleAlign = (option: AlignmentOption) => {
+      if (!editorRef.current || !allowAligning) return;
+
+      editorRef.current.focus();
+      document.execCommand(option.command);
+      updateFormatStates();
       handleEditorChange();
     };
 
@@ -2522,6 +2550,17 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                   />
                 )}
 
+                {allowAligning &&
+                  ALIGNMENT_OPTIONS.map((option) => (
+                    <RichEditorToolbarButton
+                      key={option.alignment}
+                      ariaLabel={`rich-editor-toolbar-align-${option.alignment}`}
+                      isActive={caretAlignment === option.alignment}
+                      icon={{ image: option.icon }}
+                      onClick={() => handleAlign(option)}
+                    />
+                  ))}
+
                 {allowOrderedList && (
                   <RichEditorToolbarButton
                     ariaLabel="rich-editor-toolbar-ordered-list"
@@ -3514,6 +3553,123 @@ const addHtmlTableRule = (service: TurndownService) => {
   });
 };
 
+const TextAlignment = {
+  Left: "left",
+  Center: "center",
+  Right: "right",
+  Justify: "justify",
+} as const;
+
+type TextAlignment = (typeof TextAlignment)[keyof typeof TextAlignment];
+
+interface AlignmentOption {
+  alignment: TextAlignment;
+  command: "justifyLeft" | "justifyCenter" | "justifyRight" | "justifyFull";
+  icon: typeof RiAlignLeft;
+}
+
+const ALIGNMENT_OPTIONS: AlignmentOption[] = [
+  {
+    alignment: TextAlignment.Left,
+    command: "justifyLeft",
+    icon: RiAlignLeft,
+  },
+  {
+    alignment: TextAlignment.Center,
+    command: "justifyCenter",
+    icon: RiAlignCenter,
+  },
+  {
+    alignment: TextAlignment.Right,
+    command: "justifyRight",
+    icon: RiAlignRight,
+  },
+  {
+    alignment: TextAlignment.Justify,
+    command: "justifyFull",
+    icon: RiAlignJustify,
+  },
+];
+
+const ALIGNABLE_BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, li";
+
+// Maps a CSS text-align value to the toolbar alignment, treating start and end as LTR.
+const toTextAlignment = (value: string): TextAlignment => {
+  if (value === "center") return TextAlignment.Center;
+  if (value === "right" || value === "end") return TextAlignment.Right;
+  if (value === "justify") return TextAlignment.Justify;
+
+  return TextAlignment.Left;
+};
+
+// Reads the alignment from inline style, or from the align attribute some browsers write.
+const getBlockAlignment = (block: HTMLElement): TextAlignment => {
+  const value = block.style.textAlign || block.getAttribute("align") || "";
+
+  return toTextAlignment(value);
+};
+
+const isAlignedBlock = (node: Node): boolean => {
+  return (
+    node instanceof HTMLElement &&
+    getBlockAlignment(node) !== TextAlignment.Left
+  );
+};
+
+// Rewrites every block alignment as a lone inline text-align so saved HTML stays uniform.
+const toAlignedHtml = (root: HTMLElement): string => {
+  const clone = root.cloneNode(true) as HTMLElement;
+  const blocks = [clone, ...clone.querySelectorAll<HTMLElement>("*")];
+
+  blocks.filter(isAlignedBlock).forEach((block) => {
+    const alignment = getBlockAlignment(block);
+
+    block.removeAttribute("align");
+    block.removeAttribute("style");
+    block.style.textAlign = alignment;
+  });
+
+  return clone.outerHTML;
+};
+
+// Saves aligned blocks as raw HTML like tables, since Markdown cannot express alignment.
+const addAlignedBlockRules = (service: TurndownService) => {
+  service.addRule("alignedBlock", {
+    filter: (node) => {
+      const isTopLevel = !node.closest("li, td, th");
+
+      return (
+        node.matches("p, h1, h2, h3, h4, h5, h6") &&
+        isTopLevel &&
+        isAlignedBlock(node)
+      );
+    },
+    replacement: (_content, node) =>
+      `\n\n${toAlignedHtml(node as HTMLElement)}\n\n`,
+  });
+
+  service.addRule("alignedList", {
+    filter: (node) => {
+      const isTopLevel = !node.parentElement?.closest("ul, ol");
+      const items = Array.from((node as HTMLElement).querySelectorAll("li"));
+
+      return node.matches("ul, ol") && isTopLevel && items.some(isAlignedBlock);
+    },
+    replacement: (_content, node) =>
+      `\n\n${toAlignedHtml(node as HTMLElement)}\n\n`,
+  });
+};
+
+const clearBlockAlignments = (root: HTMLElement) => {
+  root
+    .querySelectorAll<HTMLElement>(ALIGNABLE_BLOCK_SELECTOR)
+    .forEach((block) => {
+      block.removeAttribute("align");
+      block.style.removeProperty("text-align");
+      if (!block.getAttribute("style")) block.removeAttribute("style");
+    });
+};
+
 const unwrapElements = (root: HTMLElement, selector: string) => {
   root.querySelectorAll(selector).forEach((element) => {
     element.replaceWith(...Array.from(element.childNodes));
@@ -3660,6 +3816,7 @@ const cleanupHtml = (html: string): string => {
   });
 
   Array.from(container.querySelectorAll("p")).forEach((p) => {
+    if (getBlockAlignment(p) !== TextAlignment.Left) return;
     if (p.querySelector(FORMATTED_PARAGRAPH_SELECTOR)) return;
 
     const frag = document.createDocumentFragment();
