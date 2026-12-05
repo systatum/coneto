@@ -395,6 +395,7 @@ This is unordered list
 
     const TOOLBAR_RIGHT_PANEL_ACTIONS = (
       <RichEditor.ToolbarButton
+        ariaLabel="toolbar-print"
         icon={{ image: RiPrinterFill }}
         onClick={() => {
           setPrintValue(value);
