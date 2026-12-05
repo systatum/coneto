@@ -219,6 +219,7 @@ const x = 1;
 - \`toolbarPosition\` — \`top\` | \`bottom\`
 - \`toolbarRightPanel\` — Custom React node
 - \`autogrow\` — Enable dynamic height
+- \`labels\` — Custom UI text: \`attachFileDialogTitle\` titles the attach file dialog, and defaults to "Attach file".
 - \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message. \`RichEditor.embedFile(file, { maxBytes })\` reads a file as a data URL for embedding, and rejects files over \`maxBytes\`, which defaults to 1 MB.
 - \`height\` — Fixed height
 - \`styles\` — Custom styling overrides

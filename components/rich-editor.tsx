@@ -90,6 +90,11 @@ export interface RichEditorProps {
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   formatting?: RichEditorFormatting;
   fileAttacher?: RichEditorFileAttacher;
+  labels?: RichEditorLabels;
+}
+
+export interface RichEditorLabels {
+  attachFileDialogTitle?: string;
 }
 
 export type RichEditorTokenRenderer = Record<string, TokenRenderer>;
@@ -380,6 +385,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       onKeyDown,
       formatting,
       fileAttacher,
+      labels,
     },
     ref
   ) => {
@@ -396,6 +402,8 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       allowTable = true,
       allowAttachFile = false,
     } = formatting ?? {};
+
+    const { attachFileDialogTitle = "Attach file" } = labels ?? {};
 
     const {
       languageOptions: _languageOptions = Object.values(RichEditorCodeLanguage),
@@ -2996,7 +3004,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
         {fileAttacher && (
           <Dialog
-            title="Attach file"
+            title={attachFileDialogTitle}
             isOpen={isAttachDialogOpen}
             onVisibilityChange={(isOpen) => setIsAttachDialogOpen(!!isOpen)}
           >

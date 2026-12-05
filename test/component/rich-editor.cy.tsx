@@ -1277,6 +1277,21 @@ describe("RichEditor", () => {
         cy.findByText("Drop an image here").should("exist");
       });
 
+      it("titles the dialog with the given label", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+            labels={{ attachFileDialogTitle: "Upload a picture" }}
+          />
+        );
+
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+
+        cy.findByText("Upload a picture").should("exist");
+      });
+
       it("calls the drop box onComplete", () => {
         const onComplete = cy.spy().as("onComplete");
 
