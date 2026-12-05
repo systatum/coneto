@@ -411,6 +411,51 @@ describe("RichEditor", () => {
     });
   });
 
+  context("toolbar overflow", () => {
+    beforeEach(() => {
+      cy.viewport(320, 500);
+    });
+
+    it("scrolls the toolbar buttons sideways", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-bold")
+        .parent()
+        .should("have.css", "overflow-x", "auto")
+        .then(($panel) => {
+          expect($panel[0].scrollWidth).to.be.greaterThan(
+            $panel[0].clientWidth
+          );
+        });
+    });
+
+    it("hides the toolbar scrollbar", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-bold")
+        .parent()
+        .should("have.css", "scrollbar-width", "none");
+    });
+
+    it("shows the heading menu outside the scrolling toolbar", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-heading-menu")
+        .scrollIntoView()
+        .click();
+
+      cy.findByLabelText("tip-menu").should("be.visible");
+    });
+
+    it("shows the table grid outside the scrolling toolbar", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-table").scrollIntoView().click();
+
+      cy.findByLabelText("rich-editor-table-grid").should("be.visible");
+    });
+  });
+
   context("heading menu placement", () => {
     it("opens the heading menu directly under its toolbar button", () => {
       cy.mount(

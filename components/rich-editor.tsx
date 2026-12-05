@@ -883,6 +883,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const savedSelection = useRef<Range | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
     const tableMenuRef = useRef<HTMLDivElement | null>(null);
+    const headingMenuRef = useRef<HTMLDivElement | null>(null);
     const cellColorMenuRef = useRef<HTMLDivElement | null>(null);
     const activeTableCellRef = useRef<HTMLTableCellElement | null>(null);
 
@@ -2706,7 +2707,10 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     />
 
                     {isTableMenuOpen && (
-                      <MenuWrapper $toolbarPosition={toolbarPosition}>
+                      <AnchoredMenu
+                        anchorRef={tableMenuRef}
+                        toolbarPosition={toolbarPosition}
+                      >
                         <TableGridMenu
                           $theme={richEditorTheme}
                           aria-label="rich-editor-table-grid"
@@ -2773,7 +2777,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                               : "Insert table"}
                           </TableGridLabel>
                         </TableGridMenu>
-                      </MenuWrapper>
+                      </AnchoredMenu>
                     )}
                   </MenuAnchor>
                 )}
@@ -2810,9 +2814,10 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     />
 
                     {isCellColorMenuOpen && (
-                      <MenuWrapper
-                        $alignRight
-                        $toolbarPosition={toolbarPosition}
+                      <AnchoredMenu
+                        anchorRef={cellColorMenuRef}
+                        toolbarPosition={toolbarPosition}
+                        alignRight
                       >
                         <CellColorMenu
                           $theme={richEditorTheme}
@@ -2863,7 +2868,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                             </CellColorGrid>
                           )}
                         </CellColorMenu>
-                      </MenuWrapper>
+                      </AnchoredMenu>
                     )}
                   </MenuAnchor>
                 )}
@@ -2885,7 +2890,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                 )}
 
                 {allowHeading && (
-                  <MenuAnchor>
+                  <MenuAnchor ref={headingMenuRef}>
                     <RichEditorToolbarButton
                       ariaLabel="rich-editor-toolbar-heading-menu"
                       icon={{ image: RiHeading }}
@@ -2903,15 +2908,16 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     />
 
                     {isOpen && (
-                      <MenuWrapper
+                      <AnchoredMenu
                         ref={menuRef}
-                        $toolbarPosition={toolbarPosition}
+                        anchorRef={headingMenuRef}
+                        toolbarPosition={toolbarPosition}
                       >
                         <TipMenu
                           setIsOpen={() => setIsOpen(false)}
                           subMenuList={TIP_MENU_RICH_EDITOR}
                         />
-                      </MenuWrapper>
+                      </AnchoredMenu>
                     )}
                   </MenuAnchor>
                 )}
@@ -3244,12 +3250,25 @@ const ToolbarLeftPanel = styled.div<{ $style?: CSSProp }>`
   justify-content: flex-start;
   align-items: center;
   gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > * {
+    flex-shrink: 0;
+  }
 
   ${({ $style }) => $style}
 `;
 
 const ToolbarRightPanel = styled.div<{ $style?: CSSProp }>`
   display: flex;
+  flex-shrink: 0;
   flex-direction: row;
   align-items: center;
   gap: 8px;
@@ -3263,23 +3282,73 @@ const MenuAnchor = styled.div`
   align-items: center;
 `;
 
+interface MenuPlacement {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
+interface AnchoredMenuProps {
+  anchorRef: React.RefObject<HTMLElement | null>;
+  toolbarPosition: RichEditorToolbarPosition;
+  alignRight?: boolean;
+  children: ReactNode;
+}
+
+// Pins a menu to its button with fixed positioning so the scrolling toolbar can't clip it.
+const AnchoredMenu = forwardRef<HTMLDivElement, AnchoredMenuProps>(
+  (props, ref) => {
+    const { anchorRef, toolbarPosition, alignRight, children } = props;
+    const [placement, setPlacement] = useState<MenuPlacement>({});
+
+    useLayoutEffect(() => {
+      const place = () => {
+        const anchor = anchorRef.current;
+        if (!anchor) return;
+
+        const rect = anchor.getBoundingClientRect();
+        const viewport = document.documentElement;
+        const vertical =
+          toolbarPosition === "top"
+            ? { top: rect.bottom }
+            : { bottom: viewport.clientHeight - rect.top };
+        const horizontal = alignRight
+          ? { right: viewport.clientWidth - rect.right }
+          : { left: rect.left };
+
+        setPlacement({ ...vertical, ...horizontal });
+      };
+
+      place();
+      window.addEventListener("scroll", place, true);
+      window.addEventListener("resize", place);
+
+      return () => {
+        window.removeEventListener("scroll", place, true);
+        window.removeEventListener("resize", place);
+      };
+    }, [anchorRef, toolbarPosition, alignRight]);
+
+    return (
+      <MenuWrapper
+        ref={ref}
+        $toolbarPosition={toolbarPosition}
+        style={placement}
+      >
+        {children}
+      </MenuWrapper>
+    );
+  }
+);
+
 const MenuWrapper = styled.div<{
-  $alignRight?: boolean;
   $toolbarPosition?: RichEditorToolbarPosition;
 }>`
-  position: absolute;
-  ${({ $toolbarPosition }) =>
-    $toolbarPosition === "top"
-      ? css`
-          top: 100%;
-          transform: translateY(4px);
-        `
-      : css`
-          bottom: 100%;
-          transform: translateY(-4px);
-        `}
-  left: ${({ $alignRight }) => ($alignRight ? "auto" : "0")};
-  right: ${({ $alignRight }) => ($alignRight ? "0" : "auto")};
+  position: fixed;
+  transform: translateY(
+    ${({ $toolbarPosition }) => ($toolbarPosition === "top" ? "4px" : "-4px")}
+  );
   min-width: max-content;
   z-index: 40;
 `;
