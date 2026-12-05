@@ -577,18 +577,16 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       });
     }
 
-    // Underline is not part of the Markdown specification.
-    // This custom rule preserves or serializes <u> elements because
-    // Turndown does not support underline out of the box.
+    // Store underline as raw <u> HTML since Markdown lacks it and GFM reads ~ as strike.
     if (!allowUnderline) {
       turndownService.addRule("disallowedUnderline", {
         filter: ["u"],
         replacement: (content) => content,
       });
     } else {
-      turndownService.addRule("italic", {
+      turndownService.addRule("underline", {
         filter: ["u"],
-        replacement: (content) => `~${content}~`,
+        replacement: (content) => `<u>${content}</u>`,
       });
     }
 
@@ -599,8 +597,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     let prevWalkToken: any = null;
 
     marked.use({
-      // GFM provides table parsing. Strikethrough stays disabled below so the
-      // editor's single-tilde underline syntax remains unambiguous.
+      // Enable GFM for table parsing, while strikethrough stays disabled below.
       gfm: true,
       breaks: true,
       // Disable the built-in strong/em/list renderers when the
@@ -651,38 +648,6 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         prevWalkToken = token;
       },
       extensions: [
-        {
-          /**
-           * Custom underline tokenizer.
-           * Markdown has no native underline syntax, so this editor
-           * claims `~text~` as its own inline convention. GFM's
-           * `~~strikethrough~~` token is rendered as plain text below, so
-           * single tildes remain unambiguous.
-           *
-           * When underline is disallowed, the tildes are dropped and the
-           * inner content renders as plain inline text instead of <u>,
-           * matching how disallowed bold/italic fall back to plain text.
-           */
-          name: "underline",
-          level: "inline",
-          start(src) {
-            return src.indexOf("~");
-          },
-          tokenizer(src) {
-            const match = src.match(/^~((?:(?!~).)+?)~/);
-            if (match) {
-              return {
-                type: "underline",
-                raw: match[0],
-                tokens: this.lexer.inlineTokens(match[1]),
-              };
-            }
-          },
-          renderer(token) {
-            if (!allowUnderline) return this.parser.parseInline(token.tokens);
-            return `<u>${this.parser.parseInline(token.tokens)}</u>`;
-          },
-        },
         {
           /**
            * Custom heading tokenizer.
@@ -859,6 +824,11 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const cellColorMenuRef = useRef<HTMLDivElement | null>(null);
     const activeTableCellRef = useRef<HTMLTableCellElement | null>(null);
 
+    // Unwrap disallowed tags kept as raw HTML, since they skip the marked renderers.
+    const removeDisallowedFormatting = (root: HTMLElement) => {
+      if (!allowUnderline) unwrapElements(root, "u");
+    };
+
     const handleEditorChange = () => {
       CodeEditor.serializeAndEmit(editorRef, turndownService, onChange);
     };
@@ -882,6 +852,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
         const temp = document.createElement("p");
         temp.innerHTML = html;
+        removeDisallowedFormatting(temp);
 
         const nodes = Array.from(temp.childNodes);
 
@@ -1076,6 +1047,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         html = splitBrIntoParagraphs(html);
 
         editorRef.current.innerHTML = String(html);
+        removeDisallowedFormatting(editorRef.current);
         const tableStylesChanged = applyDefaultTableStyles(editorRef.current);
         document.execCommand("defaultParagraphSeparator", false, "p");
 
@@ -3503,6 +3475,12 @@ const addHtmlTableRule = (service: TurndownService) => {
     filter: "table",
     replacement: (_content, node) =>
       `\n\n${(node as HTMLElement).outerHTML}\n\n`,
+  });
+};
+
+const unwrapElements = (root: HTMLElement, selector: string) => {
+  root.querySelectorAll(selector).forEach((element) => {
+    element.replaceWith(...Array.from(element.childNodes));
   });
 };
 

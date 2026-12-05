@@ -653,7 +653,7 @@ describe("RichEditor", () => {
 
     context("allowUnderline", () => {
       context("with true and typing", () => {
-        it("renders the markdown with ~", () => {
+        it("renders the markdown with <u>", () => {
           cy.window().then((win) => {
             cy.spy(win.console, "log").as("consoleLog");
           });
@@ -663,7 +663,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: true,
               }}
-              value="~Test~"
+              value="<u>Test</u>"
             />
           );
 
@@ -671,7 +671,10 @@ describe("RichEditor", () => {
 
           cy.findByLabelText("toolbar-print").click();
 
-          cy.get("@consoleLog").should("have.been.calledWith", "~Test123~");
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            "<u>Test123</u>"
+          );
         });
 
         it("renders the html with <u>", () => {
@@ -680,7 +683,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: true,
               }}
-              value="~Test~"
+              value="<u>Test</u>"
             />
           );
 
@@ -691,10 +694,38 @@ describe("RichEditor", () => {
             .then((html) => html.replace(/\n/g, ""))
             .should("eq", "<p><u>Test123</u></p>");
         });
+
+        it("does not read ~ as underline", () => {
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowUnderline: true,
+              }}
+              value="~Test~"
+            />
+          );
+
+          cy.findByRole("textbox").find("u").should("not.exist");
+        });
+
+        it("serializes the toolbar underline as <u>", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-underline").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "<u>Test</u>");
+        });
       });
 
       context("with false and typing", () => {
-        it("renders the markdown without ~", () => {
+        it("renders the markdown without <u>", () => {
           cy.window().then((win) => {
             cy.spy(win.console, "log").as("consoleLog");
           });
@@ -704,7 +735,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: false,
               }}
-              value="~Test~"
+              value="<u>Test</u>"
             />
           );
 
@@ -721,7 +752,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: false,
               }}
-              value="Test"
+              value="<u>Test</u>"
             />
           );
 
