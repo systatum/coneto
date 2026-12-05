@@ -15,6 +15,7 @@ import {
   RiAlignJustify,
   RiAlignLeft,
   RiAlignRight,
+  RiAttachment2,
   RiBold,
   RiCheckboxLine,
   RiCodeSSlashLine,
@@ -40,6 +41,13 @@ import { useTheme } from "./../theme/provider";
 import { CodeEditor, CodeEditorAction, CodeEditorOption } from "./code-editor";
 import { applyClassName } from "./../constants/classname";
 import { createPortal } from "react-dom";
+import { Dialog } from "./dialog";
+import {
+  FileDropBox,
+  FileDropBoxProps,
+  OnCompleteFunctionArgs,
+  OnFileDroppedFunctionArgs,
+} from "./file-drop-box";
 
 export interface RichEditorFormatting {
   allowBold?: boolean;
@@ -52,6 +60,17 @@ export interface RichEditorFormatting {
   allowCheckBoxes?: boolean;
   allowHeading?: boolean;
   allowTable?: boolean;
+  allowAttachFile?: boolean;
+}
+
+export interface RichEditorFileDroppedArgs
+  extends Omit<OnFileDroppedFunctionArgs, "files" | "succeed" | "error"> {
+  file: File;
+}
+
+export interface RichEditorFileAttacher
+  extends Omit<FileDropBoxProps, "onFileDropped"> {
+  onFileDropped: (args: RichEditorFileDroppedArgs) => Promise<string>;
 }
 
 export interface RichEditorProps {
@@ -70,6 +89,7 @@ export interface RichEditorProps {
   tokenRenderers?: RichEditorTokenRenderer;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   formatting?: RichEditorFormatting;
+  fileAttacher?: RichEditorFileAttacher;
 }
 
 export type RichEditorTokenRenderer = Record<string, TokenRenderer>;
@@ -358,6 +378,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       tokenRenderers,
       onKeyDown,
       formatting,
+      fileAttacher,
     },
     ref
   ) => {
@@ -372,6 +393,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       allowCheckBoxes = false,
       allowHeading = true,
       allowTable = true,
+      allowAttachFile = false,
     } = formatting ?? {};
 
     const {
@@ -871,63 +893,90 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       CodeEditor.serializeAndEmit(editorRef, turndownService, onChange);
     };
 
+    const insertMarkdownContent = async (content: string) => {
+      if (!editorRef.current) return;
+
+      if (document.activeElement !== editorRef.current) {
+        editorRef.current.focus();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      let sel = window.getSelection();
+      let range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+      if (!range) return;
+
+      let html = await marked.parse(content);
+
+      html = splitBrIntoParagraphs(html);
+
+      const temp = document.createElement("p");
+      temp.innerHTML = html;
+      removeDisallowedFormatting(temp);
+
+      const nodes = Array.from(temp.childNodes);
+
+      nodes.forEach((node) => {
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+      });
+
+      if (nodes.length > 0) {
+        const lastNode = nodes[nodes.length - 1];
+
+        range.setStartAfter(lastNode);
+        range.collapse(true);
+      }
+
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+
+      if (editorRef.current) {
+        applyDefaultTableStyles(editorRef.current);
+      }
+
+      handleFilteringCheckbox();
+
+      CodeEditor.hydrateFencedCodeEditors(
+        editorRef,
+        onChange,
+        turndownServiceRef,
+        mode === "view-only",
+        OPTIONS_LANGUAGES,
+        codeEditorActions,
+        true
+      );
+
+      handleEditorChange();
+    };
+
+    // Restores the caret saved before the attach dialog opened, falling back to the end.
+    const insertAtSavedSelection = async (content: string) => {
+      const editor = editorRef.current;
+      const selection = window.getSelection();
+      if (!editor || !selection) return;
+
+      editor.focus();
+
+      const saved = savedSelection.current;
+      const range = document.createRange();
+      if (saved && editor.contains(saved.startContainer)) {
+        range.setStart(saved.startContainer, saved.startOffset);
+      } else {
+        range.selectNodeContents(editor.lastElementChild ?? editor);
+        range.collapse(false);
+      }
+
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      await insertMarkdownContent(content);
+
+      savedSelection.current = selection.getRangeAt(0).cloneRange();
+    };
+
     useImperativeHandle(ref, () => ({
-      insertMarkdownContent: async (content: string) => {
-        if (!editorRef.current) return;
-
-        if (document.activeElement !== editorRef.current) {
-          editorRef.current.focus();
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
-
-        let sel = window.getSelection();
-        let range = sel?.rangeCount ? sel.getRangeAt(0) : null;
-        if (!range) return;
-
-        let html = await marked.parse(content);
-
-        html = splitBrIntoParagraphs(html);
-
-        const temp = document.createElement("p");
-        temp.innerHTML = html;
-        removeDisallowedFormatting(temp);
-
-        const nodes = Array.from(temp.childNodes);
-
-        nodes.forEach((node) => {
-          range.insertNode(node);
-          range.setStartAfter(node);
-          range.collapse(true);
-        });
-
-        if (nodes.length > 0) {
-          const lastNode = nodes[nodes.length - 1];
-
-          range.setStartAfter(lastNode);
-          range.collapse(true);
-        }
-
-        sel?.removeAllRanges();
-        sel?.addRange(range);
-
-        if (editorRef.current) {
-          applyDefaultTableStyles(editorRef.current);
-        }
-
-        handleFilteringCheckbox();
-
-        CodeEditor.hydrateFencedCodeEditors(
-          editorRef,
-          onChange,
-          turndownServiceRef,
-          mode === "view-only",
-          OPTIONS_LANGUAGES,
-          codeEditorActions,
-          true
-        );
-
-        handleEditorChange();
-      },
+      insertMarkdownContent,
       insertPlainText: async (data: string) => {
         if (!editorRef.current) return;
 
@@ -975,6 +1024,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
     const [isOpen, setIsOpen] = useState(false);
     const [isTableMenuOpen, setIsTableMenuOpen] = useState(false);
+    const [isAttachDialogOpen, setIsAttachDialogOpen] = useState(false);
     const [tableGridSize, setTableGridSize] = useState({
       rows: 0,
       columns: 0,
@@ -1482,6 +1532,40 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
       document.execCommand(command);
       handleEditorChange();
+    };
+
+    const openAttachDialog = () => {
+      const selection = window.getSelection();
+      if (selection?.rangeCount) {
+        savedSelection.current = selection.getRangeAt(0).cloneRange();
+      }
+
+      setIsAttachDialogOpen(true);
+    };
+
+    // Inserts what the consumer resolves for each file, and reports a rejection as a failure.
+    const handleFileDropped = async (args: OnFileDroppedFunctionArgs) => {
+      const { files, succeed, error, ...rest } = args;
+
+      for (const file of files) {
+        try {
+          const content = await fileAttacher.onFileDropped({ ...rest, file });
+
+          await insertAtSavedSelection(content);
+          succeed(file);
+        } catch (reason) {
+          const message =
+            reason instanceof Error ? reason.message : String(reason);
+
+          error(file, message);
+        }
+      }
+    };
+
+    const handleAttachComplete = (args: OnCompleteFunctionArgs) => {
+      if (!args.failedFiles?.length) setIsAttachDialogOpen(false);
+
+      fileAttacher.onComplete?.(args);
     };
 
     const handleAlign = (option: AlignmentOption) => {
@@ -2562,6 +2646,14 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                   />
                 )}
 
+                {allowAttachFile && fileAttacher && (
+                  <RichEditorToolbarButton
+                    ariaLabel="rich-editor-toolbar-attach-file"
+                    icon={{ image: RiAttachment2 }}
+                    onClick={openAttachDialog}
+                  />
+                )}
+
                 {allowAligning &&
                   ALIGNMENT_OPTIONS.map((option) => (
                     <RichEditorToolbarButton
@@ -2889,6 +2981,20 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         </BaseRichEditor>
 
         {portals}
+
+        {fileAttacher && (
+          <Dialog
+            title="Attach file"
+            isOpen={isAttachDialogOpen}
+            onVisibilityChange={(isOpen) => setIsAttachDialogOpen(!!isOpen)}
+          >
+            <FileDropBox
+              {...fileAttacher}
+              onFileDropped={handleFileDropped}
+              onComplete={handleAttachComplete}
+            />
+          </Dialog>
+        )}
       </>
     );
   }

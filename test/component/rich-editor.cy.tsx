@@ -2,6 +2,7 @@ import marked from "./../../lib/marked/marked";
 import {
   RichEditor,
   RichEditorCodeAction,
+  RichEditorFileDroppedArgs,
   RichEditorMode,
   RichEditorProps,
   RichEditorRef,
@@ -451,6 +452,7 @@ describe("RichEditor", () => {
 
       cy.findByLabelText("rich-editor-toolbar-checkbox").should("not.exist");
       cy.findByLabelText("rich-editor-toolbar-code-block").should("not.exist");
+      cy.findByLabelText("rich-editor-toolbar-attach-file").should("not.exist");
     });
 
     context("when make all false", () => {
@@ -1064,6 +1066,113 @@ describe("RichEditor", () => {
           "have.been.calledWith",
           "Hi!\n  \n![pic](pic.png)"
         );
+      });
+    });
+
+    context("allowAttachFile", () => {
+      const firstImage = {
+        contents: Cypress.Buffer.from("first"),
+        fileName: "first.png",
+      };
+      const secondImage = {
+        contents: Cypress.Buffer.from("second"),
+        fileName: "second.png",
+      };
+
+      const toImage = async ({ file }: RichEditorFileDroppedArgs) =>
+        `<img src="${file.name}">`;
+
+      function attachFiles(files: (typeof firstImage)[]) {
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+        cy.findByLabelText("file-drop-box-area").selectFile(files, {
+          action: "drag-drop",
+        });
+      }
+
+      it("inserts the markup each dropped file resolves to", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(
+          <ProductRichEditor
+            value="Hi"
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+          />
+        );
+
+        attachFiles([firstImage, secondImage]);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          'Hi<img src="first.png"><img src="second.png">'
+        );
+      });
+
+      it("closes the dialog once every file succeeds", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.findByLabelText("file-drop-box-area").should("not.exist");
+      });
+
+      it("shows the reason a file fails", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{
+              onFileDropped: async () => {
+                throw new Error("File is too large");
+              },
+            }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.findByText("File is too large").should("exist");
+      });
+
+      it("passes the remaining props to the drop box", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{
+              onFileDropped: toImage,
+              placeholder: "Drop an image here",
+            }}
+          />
+        );
+
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+
+        cy.findByText("Drop an image here").should("exist");
+      });
+
+      it("calls the drop box onComplete", () => {
+        const onComplete = cy.spy().as("onComplete");
+
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage, onComplete }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.get("@onComplete").should("have.been.calledOnce");
       });
     });
 
