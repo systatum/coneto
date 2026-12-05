@@ -113,6 +113,48 @@ describe("FileDropBox", () => {
     );
   }
 
+  context("multiple", () => {
+    const firstFile = {
+      contents: Cypress.Buffer.from("first"),
+      fileName: "first.txt",
+    };
+    const secondFile = {
+      contents: Cypress.Buffer.from("second"),
+      fileName: "second.txt",
+    };
+
+    context("when not given", () => {
+      it("lets the browser pick several files", () => {
+        cy.mount(<ProductFileDropbox />);
+
+        cy.get("input[type=file]").should("have.attr", "multiple");
+      });
+    });
+
+    context("when false", () => {
+      it("lets the browser pick only one file", () => {
+        cy.mount(<ProductFileDropbox multiple={false} />);
+
+        cy.get("input[type=file]").should("not.have.attr", "multiple");
+      });
+
+      it("takes only the first of several dropped files", () => {
+        const onFileDropped = cy.spy().as("onFileDropped");
+
+        cy.mount(
+          <FileDropBox multiple={false} onFileDropped={onFileDropped} />
+        );
+
+        cy.findByLabelText("file-drop-box-area").selectFile(
+          [firstFile, secondFile],
+          { action: "drag-drop" }
+        );
+
+        cy.get("@onFileDropped").should("have.been.calledOnce");
+      });
+    });
+  });
+
   context("placeholder", () => {
     context("when given ReactNode", () => {
       it("renders the ReactNode placeholder", () => {
