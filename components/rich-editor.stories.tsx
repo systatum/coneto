@@ -223,7 +223,7 @@ const x = 1;
 - \`autogrow\` — Enable dynamic height
 - \`labels\` — Custom UI text: \`attachFileDialogTitle\` titles the attach file dialog, and defaults to "Attach file".
 - \`icons\` — Custom toolbar icons as Figure props: \`attachFile\` replaces the attach file button's paperclip.
-- \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message. \`RichEditor.embedFile(file, { maxBytes })\` reads a file as a data URL for embedding, and rejects files over \`maxBytes\`, which defaults to 1 MB.
+- \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message. A leading newline starts the content on its own line, and a trailing newline moves the caret to a new line below it, so \`\\n<img src="…">\\n\` puts an image on a line of its own. \`RichEditor.embedFile(file, { maxBytes })\` reads a file as a data URL for embedding, and rejects files over \`maxBytes\`, which defaults to 1 MB.
 - \`height\` — Fixed height
 - \`styles\` — Custom styling overrides
 - \`codeEditor\` — Code editor configuration
@@ -825,14 +825,15 @@ async function uploadToMemory(args: RichEditorFileDroppedArgs) {
 
   const url = URL.createObjectURL(file);
 
-  return `<img src="${url}" alt="${file.name}" width="240">`;
+  // Wraps the image in newlines so it sits on its own line, with the caret below it.
+  return `\n<img src="${url}" alt="${file.name}" width="240">\n`;
 }
 
 async function embedImage(args: RichEditorFileDroppedArgs) {
   const { file } = args;
   const dataUrl = await RichEditor.embedFile(file, { maxBytes: 512 * 1024 });
 
-  return `<img src="${dataUrl}" alt="${file.name}" width="240">`;
+  return `\n<img src="${dataUrl}" alt="${file.name}" width="240">\n`;
 }
 
 async function toFileToken(args: RichEditorFileDroppedArgs) {

@@ -814,40 +814,60 @@ describe("RichEditor", () => {
       return cy.findAllByLabelText("saved-value").eq(example).invoke("text");
     }
 
+    // Puts the caret right after the attached image.
+    function placeCaretAfterImage() {
+      cy.get("@editor").then(($editor) => {
+        const image = $editor[0].querySelector("img")!;
+        const doc = image.ownerDocument;
+        const range = doc.createRange();
+
+        range.setStartAfter(image);
+        range.collapse(true);
+        doc.getSelection()!.removeAllRanges();
+        doc.getSelection()!.addRange(range);
+      });
+    }
+
     context("with an attached image", () => {
       beforeEach(() => {
         attachPhoto(UPLOADER_EXAMPLE);
         cy.get("@editor").find("img").should("exist");
       });
 
-      it("moves the image to a new line when pressing enter before it", () => {
-        placeCaretAfterSentence();
-        cy.get("@editor").type("{enter}");
-
+      it("puts the image on its own line", () => {
+        cy.get("@editor").find("p").eq(0).find("img").should("not.exist");
         cy.get("@editor").find("p").eq(1).find("img").should("exist");
       });
 
-      it("keeps an image-only line when pressing enter after it", () => {
+      it("opens a blank line above the image when pressing enter after the text", () => {
         placeCaretAfterSentence();
         cy.get("@editor").type("{enter}");
-        cy.get("@editor").type("{moveToEnd}{enter}");
+
+        cy.get("@editor").find("p").eq(1).should("have.html", "<br>");
+        cy.get("@editor").find("p").eq(2).find("img").should("exist");
+      });
+
+      it("keeps the image line when pressing enter after the image", () => {
+        placeCaretAfterImage();
+        cy.get("@editor").type("{enter}");
 
         cy.get("@editor").find("p").eq(1).find("img").should("exist");
       });
 
       it("removes only the image when pressing backspace after it", () => {
-        cy.get("@editor").type("{moveToEnd}{backspace}");
+        placeCaretAfterImage();
+        cy.get("@editor").type("{backspace}");
 
         cy.get("@editor").find("img").should("not.exist");
         cy.get("@editor").should("contain.text", "paperclip button.");
       });
 
-      it("saves the text typed after the image", () => {
-        cy.get("@editor").type("{moveToEnd}Done");
+      it("saves the text typed below the image on its own line", () => {
+        cy.get("@editor").type("Done");
 
         savedValue(UPLOADER_EXAMPLE).should(
           "match",
-          /button\.<img src="blob:[^"]+" alt="photo\.png" width="240">Done/
+          /button\.\n<img src="blob:[^"]+" alt="photo\.png" width="240">\nDone$/
         );
       });
     });

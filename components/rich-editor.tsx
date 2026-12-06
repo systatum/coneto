@@ -977,6 +977,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     };
 
     // Restores the caret saved before the attach dialog opened, falling back to the end.
+    // Edge newlines in the content start it on a new line, or move the caret below it.
     const insertAtSavedSelection = async (content: string) => {
       const editor = editorRef.current;
       const selection = window.getSelection();
@@ -996,7 +997,11 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       selection.removeAllRanges();
       selection.addRange(range);
 
-      await insertMarkdownContent(content);
+      const markdown = content.replace(/^\n+|\n+$/g, "");
+
+      if (content.startsWith("\n")) startLineAtCaret(editor);
+      await insertMarkdownContent(markdown);
+      if (content.endsWith("\n")) breakLineAtCaret(editor);
 
       savedSelection.current = selection.getRangeAt(0).cloneRange();
     };
@@ -1989,25 +1994,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
           const host = currentP ?? (container.parentElement as HTMLElement);
 
-          const newP = document.createElement("p");
-          host.insertAdjacentElement("afterend", newP);
-
-          // Split at the caret: content after it moves into the new paragraph,
-          // like the plain text branch, instead of staying behind.
-          const afterRange = document.createRange();
-          afterRange.setStart(range.startContainer, range.startOffset);
-          afterRange.setEnd(host, host.childNodes.length);
-          const afterFragment = afterRange.extractContents();
-
-          const tempDiv = document.createElement("div");
-          tempDiv.appendChild(afterFragment);
-          newP.innerHTML = hasBlockContent(tempDiv)
-            ? tempDiv.innerHTML
-            : "<br>";
-
-          if (!hasBlockContent(host)) {
-            host.innerHTML = "<br>";
-          }
+          const newP = splitBlockAtCaret(host, range);
 
           const sel = window.getSelection();
           const newRange = document.createRange();
@@ -2022,45 +2009,14 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
           const range = sel.getRangeAt(0);
 
-          // Find the current block-level parent (p or root)
-          let currentBlock: HTMLElement | null = null;
-          let node: Node = range.startContainer;
-
-          while (node && node !== editorRef.current) {
-            if (
-              node.nodeType === Node.ELEMENT_NODE &&
-              (node as HTMLElement).tagName === "P"
-            ) {
-              currentBlock = node as HTMLElement;
-              break;
-            }
-            node = node.parentNode!;
-          }
-
-          const newP = document.createElement("p");
-          newP.innerHTML = "<br>";
+          const currentBlock = findCaretParagraph(range, editorRef.current);
+          let newP: HTMLElement;
 
           if (currentBlock) {
-            // Split the current <p> at the caret position
-            const afterRange = document.createRange();
-            afterRange.setStart(range.startContainer, range.startOffset);
-            afterRange.setEndAfter(currentBlock.lastChild!);
-            const afterFragment = afterRange.extractContents();
-
-            // If the extracted fragment has real content, put it in the new <p>
-            const tempDiv = document.createElement("div");
-            tempDiv.appendChild(afterFragment);
-            if (hasBlockContent(tempDiv)) {
-              newP.innerHTML = tempDiv.innerHTML;
-            }
-
-            // If current block is now empty, ensure it has a <br>
-            if (!hasBlockContent(currentBlock)) {
-              currentBlock.innerHTML = "<br>";
-            }
-
-            currentBlock.insertAdjacentElement("afterend", newP);
+            newP = splitBlockAtCaret(currentBlock, range);
           } else {
+            newP = document.createElement("p");
+            newP.innerHTML = "<br>";
             range.insertNode(newP);
           }
 
@@ -3952,6 +3908,77 @@ const unwrapLoneParagraph = (root: HTMLElement) => {
 
   if (isLoneParagraph)
     root.replaceChildren(...Array.from(paragraph.childNodes));
+};
+
+// Finds the paragraph holding the caret inside the editor, if any.
+const findCaretParagraph = (
+  range: Range,
+  editor: HTMLElement
+): HTMLElement | null => {
+  const caret = range.startContainer;
+  const caretElement = caret instanceof Element ? caret : caret.parentElement;
+  const paragraph = caretElement?.closest<HTMLElement>("p");
+
+  return paragraph && editor.contains(paragraph) ? paragraph : null;
+};
+
+// Moves everything after the caret into a new paragraph, and returns it.
+const splitBlockAtCaret = (block: HTMLElement, range: Range): HTMLElement => {
+  const afterRange = document.createRange();
+  afterRange.setStart(range.startContainer, range.startOffset);
+  afterRange.setEnd(block, block.childNodes.length);
+
+  const remainder = document.createElement("div");
+  remainder.appendChild(afterRange.extractContents());
+
+  const newBlock = document.createElement("p");
+  newBlock.innerHTML = hasBlockContent(remainder)
+    ? remainder.innerHTML
+    : "<br>";
+
+  if (!hasBlockContent(block)) block.innerHTML = "<br>";
+  block.insertAdjacentElement("afterend", newBlock);
+
+  return newBlock;
+};
+
+const placeCaretAt = (node: Node, offset: number) => {
+  const selection = window.getSelection();
+  const range = document.createRange();
+
+  range.setStart(node, offset);
+  range.collapse(true);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+};
+
+// Moves the caret to a fresh line, unless nothing precedes it on its current line.
+const startLineAtCaret = (editor: HTMLElement) => {
+  const range = window.getSelection()?.getRangeAt(0);
+  const paragraph = range && findCaretParagraph(range, editor);
+  if (!paragraph) return;
+
+  const beforeRange = document.createRange();
+  beforeRange.setStart(paragraph, 0);
+  beforeRange.setEnd(range.startContainer, range.startOffset);
+
+  const before = document.createElement("div");
+  before.appendChild(beforeRange.cloneContents());
+  if (!hasBlockContent(before)) return;
+
+  const newBlock = splitBlockAtCaret(paragraph, range);
+  if (!hasBlockContent(newBlock)) newBlock.replaceChildren();
+
+  placeCaretAt(newBlock, 0);
+};
+
+// Breaks the line at the caret and moves the caret to the start of the new line.
+const breakLineAtCaret = (editor: HTMLElement) => {
+  const range = window.getSelection()?.getRangeAt(0);
+  const paragraph = range && findCaretParagraph(range, editor);
+  if (!paragraph) return;
+
+  placeCaretAt(splitBlockAtCaret(paragraph, range), 0);
 };
 
 // Counts images, checkboxes and tokens as content, since they carry no text of their own.

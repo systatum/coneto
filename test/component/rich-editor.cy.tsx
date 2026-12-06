@@ -1172,6 +1172,24 @@ describe("RichEditor", () => {
         );
       });
 
+      it("moves an inline image to a new line when pressing enter before it", () => {
+        cy.mount(<ProductRichEditor value='Hi<img src="pic.png">' />);
+
+        cy.findByText("Hi").then(($paragraph) => {
+          const text = $paragraph[0].firstChild as Text;
+          const doc = text.ownerDocument;
+          const range = doc.createRange();
+
+          range.setStart(text, 2);
+          range.collapse(true);
+          doc.getSelection()!.removeAllRanges();
+          doc.getSelection()!.addRange(range);
+        });
+        cy.findByRole("textbox").realPress("Enter");
+
+        cy.findByRole("textbox").find("p").eq(1).find("img").should("exist");
+      });
+
       it("keeps an image-only paragraph when pressing enter after it", () => {
         cy.mount(<ProductRichEditor value="![pic](pic.png)" />);
 
@@ -1266,6 +1284,45 @@ describe("RichEditor", () => {
           "have.been.calledWith",
           "Hi![first.png](first.png)"
         );
+      });
+
+      context("when the content has edge newlines", () => {
+        function mountWithContent(content: string) {
+          cy.mount(
+            <ProductRichEditor
+              value="Hi"
+              formatting={{ allowAttachFile: true }}
+              fileAttacher={{ onFileDropped: async () => content }}
+            />
+          );
+
+          attachFiles([firstImage]);
+          cy.findByRole("textbox").find("img").should("exist");
+        }
+
+        it("starts the content on a new line after a leading newline", () => {
+          mountWithContent('\n<img src="first.png">');
+
+          cy.findByRole("textbox").find("p").eq(0).should("have.text", "Hi");
+          cy.findByRole("textbox").find("p").eq(1).find("img").should("exist");
+        });
+
+        it("keeps the caret right after the content without a trailing newline", () => {
+          mountWithContent('\n<img src="first.png">');
+
+          cy.findByRole("textbox").realType("x");
+
+          cy.findByRole("textbox").find("p").eq(1).should("have.text", "x");
+        });
+
+        it("moves the caret to a new line after a trailing newline", () => {
+          mountWithContent('<img src="first.png">\n');
+
+          cy.findByRole("textbox").realType("x");
+
+          cy.findByRole("textbox").find("p").eq(0).find("img").should("exist");
+          cy.findByRole("textbox").find("p").eq(1).should("have.text", "x");
+        });
       });
 
       it("closes the dialog once every file succeeds", () => {
