@@ -797,6 +797,7 @@ function FileExample(props: FileExampleProps) {
         tokenRenderers={tokenRenderers}
       />
       <pre
+        aria-label="saved-value"
         style={{
           padding: 16,
           background: currentTheme?.richEditor?.preBackgroundColor,

@@ -1992,7 +1992,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
           tempDiv.appendChild(afterFragment);
           newP.innerHTML = tempDiv.innerHTML || "<br>";
 
-          if (!host.textContent?.trim() && !host.querySelector("input")) {
+          if (!hasBlockContent(host)) {
             host.innerHTML = "<br>";
           }
 
@@ -2037,16 +2037,12 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
             // If the extracted fragment has real content, put it in the new <p>
             const tempDiv = document.createElement("div");
             tempDiv.appendChild(afterFragment);
-            const extractedText = tempDiv.textContent || "";
-            if (extractedText.trim()) {
+            if (hasBlockContent(tempDiv)) {
               newP.innerHTML = tempDiv.innerHTML;
             }
 
             // If current block is now empty, ensure it has a <br>
-            if (
-              !currentBlock.textContent?.trim() &&
-              !currentBlock.querySelector("input")
-            ) {
+            if (!hasBlockContent(currentBlock)) {
               currentBlock.innerHTML = "<br>";
             }
 
@@ -3929,6 +3925,13 @@ const clearBlockAlignments = (root: HTMLElement) => {
       block.style.removeProperty("text-align");
       if (!block.getAttribute("style")) block.removeAttribute("style");
     });
+};
+
+// Counts images, checkboxes and tokens as content, since they carry no text of their own.
+const hasBlockContent = (block: HTMLElement): boolean => {
+  const hasText = !!block.textContent?.trim();
+
+  return hasText || !!block.querySelector("img, input, [data-token-start]");
 };
 
 const unwrapElements = (root: HTMLElement, selector: string) => {

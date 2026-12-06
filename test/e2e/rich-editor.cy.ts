@@ -751,4 +751,107 @@ describe("RichEditor", () => {
       });
     });
   });
+
+  context("attach file", () => {
+    beforeEach(() => {
+      cy.visit(getIdContent("input-elements-richeditor--with-file"));
+    });
+
+    const UPLOADER_EXAMPLE = 0;
+    const TOKEN_EXAMPLE = 2;
+
+    const photo = {
+      contents: Cypress.Buffer.from("image"),
+      fileName: "photo.png",
+      mimeType: "image/png",
+    };
+
+    // Attaches the photo at the end of the story example's paragraph.
+    function attachPhoto(example: number) {
+      cy.findAllByLabelText("rich-editor-content").eq(example).as("editor");
+      cy.get("@editor").click();
+      cy.findAllByLabelText("rich-editor-toolbar-attach-file")
+        .eq(example)
+        .click();
+      cy.findByLabelText("file-drop-box-area").selectFile(photo, {
+        action: "drag-drop",
+      });
+      cy.findByLabelText("file-drop-box-area").should("not.exist");
+    }
+
+    // Puts the caret right after "button." in the story's sample sentence.
+    function placeCaretAfterSentence() {
+      cy.get("@editor").then(($editor) => {
+        const editor = $editor[0];
+        const doc = editor.ownerDocument;
+        const text = editor.querySelector("p")!.firstChild as Text;
+        const range = doc.createRange();
+
+        range.setStart(text, text.textContent!.indexOf("button.") + 7);
+        range.collapse(true);
+        doc.getSelection()!.removeAllRanges();
+        doc.getSelection()!.addRange(range);
+      });
+    }
+
+    function savedValue(example: number) {
+      return cy.findAllByLabelText("saved-value").eq(example).invoke("text");
+    }
+
+    context("with an attached image", () => {
+      beforeEach(() => {
+        attachPhoto(UPLOADER_EXAMPLE);
+        cy.get("@editor").find("img").should("exist");
+      });
+
+      it("moves the image to a new line when pressing enter before it", () => {
+        placeCaretAfterSentence();
+        cy.get("@editor").type("{enter}");
+
+        cy.get("@editor").find("p").eq(1).find("img").should("exist");
+      });
+
+      it("keeps an image-only line when pressing enter after it", () => {
+        placeCaretAfterSentence();
+        cy.get("@editor").type("{enter}");
+        cy.get("@editor").type("{moveToEnd}{enter}");
+
+        cy.get("@editor").find("p").eq(1).find("img").should("exist");
+      });
+
+      it("removes only the image when pressing backspace after it", () => {
+        cy.get("@editor").type("{moveToEnd}{backspace}");
+
+        cy.get("@editor").find("img").should("not.exist");
+        cy.get("@editor").should("contain.text", "paperclip button.");
+      });
+
+      it("saves the text typed after the image", () => {
+        cy.get("@editor").type("{moveToEnd}Done");
+
+        savedValue(UPLOADER_EXAMPLE).should(
+          "match",
+          /button\.<img src="blob:[^"]+" alt="photo\.png" width="240">Done/
+        );
+      });
+    });
+
+    context("with an attached file token", () => {
+      beforeEach(() => {
+        attachPhoto(TOKEN_EXAMPLE);
+        cy.get("@editor").find("[data-token-start]").should("exist");
+      });
+
+      it("moves the token to a new line when pressing enter before it", () => {
+        placeCaretAfterSentence();
+        cy.get("@editor").type("{enter}");
+
+        cy.get("@editor")
+          .find("p")
+          .eq(1)
+          .find("[data-token-start]")
+          .should("exist");
+      });
+    });
+  });
 });

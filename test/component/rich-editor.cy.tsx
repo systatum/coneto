@@ -1168,6 +1168,14 @@ describe("RichEditor", () => {
         );
       });
 
+      it("keeps an image-only paragraph when pressing enter after it", () => {
+        cy.mount(<ProductRichEditor value="![pic](pic.png)" />);
+
+        cy.findByRole("textbox").click().realPress("Enter");
+
+        cy.findByRole("textbox").find("p").eq(0).find("img").should("exist");
+      });
+
       it("keeps a paragraph that holds only an image", () => {
         cy.window().then((win) => {
           cy.spy(win.console, "log").as("consoleLog");
