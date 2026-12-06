@@ -4138,6 +4138,16 @@ const findCaretParagraph = (
   return paragraph && editor.contains(paragraph) ? paragraph : null;
 };
 
+const BLOCK_STYLING_ATTRIBUTES = ["style", "align"] as const;
+
+// Copies the block's inline styling, such as its alignment, so the next line continues it.
+const copyBlockStyling = (from: HTMLElement, to: HTMLElement) => {
+  for (const attribute of BLOCK_STYLING_ATTRIBUTES) {
+    const value = from.getAttribute(attribute);
+    if (value !== null) to.setAttribute(attribute, value);
+  }
+};
+
 // Moves everything after the caret into a new paragraph, and returns it.
 const splitBlockAtCaret = (block: HTMLElement, range: Range): HTMLElement => {
   const afterRange = document.createRange();
@@ -4151,6 +4161,7 @@ const splitBlockAtCaret = (block: HTMLElement, range: Range): HTMLElement => {
   newBlock.innerHTML = hasBlockContent(remainder)
     ? remainder.innerHTML
     : "<br>";
+  copyBlockStyling(block, newBlock);
 
   if (!hasBlockContent(block)) block.innerHTML = "<br>";
   block.insertAdjacentElement("afterend", newBlock);

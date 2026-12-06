@@ -342,6 +342,26 @@ describe("RichEditor", () => {
     });
   });
 
+  context("when pressing enter in a centered paragraph", () => {
+    beforeEach(() => {
+      cy.findByRole("textbox").click().type("Centered");
+      cy.findByLabelText("rich-editor-toolbar-align-center").click();
+    });
+
+    it("centers the new paragraph", () => {
+      cy.findByRole("textbox").type("{moveToEnd}{enter}Next");
+
+      cy.findByText("Next").should("have.css", "text-align", "center");
+    });
+
+    it("centers both halves of a split paragraph", () => {
+      cy.findByRole("textbox").type("{moveToEnd}{leftArrow}{leftArrow}{enter}");
+
+      cy.findByText("Center").should("have.css", "text-align", "center");
+      cy.findByText("ed").should("have.css", "text-align", "center");
+    });
+  });
+
   context("italic", () => {
     context("when pressed after selecting the whole word", () => {
       it("renders the text in italic", () => {
