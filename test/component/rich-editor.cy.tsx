@@ -1216,6 +1216,119 @@ describe("RichEditor", () => {
       });
     });
 
+    context("allowImageResizing", () => {
+      const wideImage =
+        "data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27100%27%20height=%2750%27/%3E";
+      const htmlImage = `<img src="${wideImage}" alt="pic" width="100" height="50">`;
+
+      function dragHandle(corner: string, deltaX: number) {
+        cy.findByLabelText(`rich-editor-image-handle-${corner}`)
+          .realMouseDown({ position: "center" })
+          .realMouseMove(deltaX, 0, { position: "center" })
+          .realMouseUp({ position: "center" });
+      }
+
+      it("shows four corner handles when clicking an image", () => {
+        cy.mount(<ProductRichEditor value={htmlImage} />);
+
+        cy.findByAltText("pic").click();
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should("exist");
+        cy.findByLabelText("rich-editor-image-handle-top-right").should(
+          "exist"
+        );
+        cy.findByLabelText("rich-editor-image-handle-bottom-left").should(
+          "exist"
+        );
+        cy.findByLabelText("rich-editor-image-handle-bottom-right").should(
+          "exist"
+        );
+      });
+
+      it("hides the handles when clicking outside the image", () => {
+        cy.mount(<ProductRichEditor value={`Hi\n\n${htmlImage}`} />);
+
+        cy.findByAltText("pic").click();
+        cy.findByText("Hi").click();
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should(
+          "not.exist"
+        );
+      });
+
+      it("resizes the image keeping its proportions", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value={htmlImage} />);
+
+        cy.findByAltText("pic").click();
+        dragHandle("bottom-right", 50);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          `<img src="${wideImage}" alt="pic" width="150" height="75">`
+        );
+      });
+
+      it("shrinks the image when dragging a left handle inward", () => {
+        cy.mount(<ProductRichEditor value={htmlImage} />);
+
+        cy.findByAltText("pic").click();
+        dragHandle("top-left", 20);
+
+        cy.findByAltText("pic")
+          .should("have.attr", "width", "80")
+          .and("have.attr", "height", "40");
+      });
+
+      it("saves a resized markdown image as html", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value={`![pic](${wideImage})`} />);
+
+        cy.findByAltText("pic").click();
+        dragHandle("bottom-right", 50);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          `<img src="${wideImage}" alt="pic" width="150" height="75">`
+        );
+      });
+
+      it("shows no handles when resizing is disallowed", () => {
+        cy.mount(
+          <ProductRichEditor
+            value={htmlImage}
+            formatting={{ allowImageResizing: false }}
+          />
+        );
+
+        cy.findByAltText("pic").click();
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should(
+          "not.exist"
+        );
+      });
+
+      it("shows no handles in view-only mode", () => {
+        cy.mount(<ProductRichEditor value={htmlImage} mode="view-only" />);
+
+        cy.findByAltText("pic").click({ force: true });
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should(
+          "not.exist"
+        );
+      });
+    });
+
     context("allowAttachFile", () => {
       const firstImage = {
         contents: Cypress.Buffer.from("first"),

@@ -61,6 +61,7 @@ export interface RichEditorFormatting {
   allowHeading?: boolean;
   allowTable?: boolean;
   allowAttachFile?: boolean;
+  allowImageResizing?: boolean;
 }
 
 export interface RichEditorFileDroppedArgs
@@ -407,6 +408,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       allowHeading = true,
       allowTable = true,
       allowAttachFile = false,
+      allowImageResizing = true,
     } = formatting ?? {};
 
     const { attachFileDialogTitle = "Attach file" } = labels ?? {};
@@ -1056,6 +1058,43 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const [isOpen, setIsOpen] = useState(false);
     const [isTableMenuOpen, setIsTableMenuOpen] = useState(false);
     const [isAttachDialogOpen, setIsAttachDialogOpen] = useState(false);
+    const [resizingImage, setResizingImage] = useState<HTMLImageElement | null>(
+      null
+    );
+    const canResizeImages = allowImageResizing && mode !== "view-only";
+
+    // Deselects the resized image once the user presses anywhere else.
+    useEffect(() => {
+      if (!resizingImage) return;
+
+      const deselect = (event: PointerEvent) => {
+        const target = event.target as Element;
+        const isOnHandle = !!target.closest?.("[data-image-handle]");
+
+        if (target !== resizingImage && !isOnHandle) setResizingImage(null);
+      };
+
+      document.addEventListener("pointerdown", deselect);
+
+      return () => document.removeEventListener("pointerdown", deselect);
+    }, [resizingImage]);
+
+    const handleEditorClick = (event: React.MouseEvent<HTMLDivElement>) => {
+      const target = event.target;
+      const isImage = target instanceof HTMLImageElement;
+
+      setResizingImage(canResizeImages && isImage ? target : null);
+    };
+
+    const getImageMaxWidth = (): number => {
+      const editor = editorRef.current;
+      if (!editor) return Infinity;
+
+      const { paddingLeft, paddingRight } = getComputedStyle(editor);
+      const padding = parseFloat(paddingLeft) + parseFloat(paddingRight);
+
+      return editor.clientWidth - padding;
+    };
     const [tableGridSize, setTableGridSize] = useState({
       rows: 0,
       columns: 0,
@@ -2961,11 +3000,24 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                 );
               }
             }}
-            onKeyDown={handleOnKeyDown}
+            onKeyDown={(event) => {
+              setResizingImage(null);
+              handleOnKeyDown(event);
+            }}
+            onClick={handleEditorClick}
           />
         </BaseRichEditor>
 
         {portals}
+
+        {resizingImage && (
+          <ImageResizer
+            image={resizingImage}
+            maxWidth={getImageMaxWidth()}
+            theme={richEditorTheme}
+            onResized={handleEditorChange}
+          />
+        )}
 
         {fileAttacher && (
           <Dialog
@@ -3260,6 +3312,142 @@ const MenuAnchor = styled.div`
   position: relative;
   display: flex;
   align-items: center;
+`;
+
+const IMAGE_HANDLE_CORNERS = [
+  { corner: "top-left", direction: -1 },
+  { corner: "top-right", direction: 1 },
+  { corner: "bottom-left", direction: -1 },
+  { corner: "bottom-right", direction: 1 },
+] as const;
+
+const MIN_IMAGE_WIDTH = 24;
+
+interface ImageResizerProps {
+  image: HTMLImageElement;
+  maxWidth: number;
+  theme: RichEditorThemeConfig;
+  onResized: () => void;
+}
+
+// Draws corner handles over the image, outside the editable content so they never save.
+function ImageResizer(props: ImageResizerProps) {
+  const { image, maxWidth, theme, onResized } = props;
+  const [frame, setFrame] = useState(() => image.getBoundingClientRect());
+
+  useLayoutEffect(() => {
+    const track = () => setFrame(image.getBoundingClientRect());
+
+    track();
+    window.addEventListener("scroll", track, true);
+    window.addEventListener("resize", track);
+
+    return () => {
+      window.removeEventListener("scroll", track, true);
+      window.removeEventListener("resize", track);
+    };
+  }, [image]);
+
+  // Resizes from the horizontal drag only, since the proportions stay locked.
+  const startResize = (event: React.PointerEvent, direction: number) => {
+    event.preventDefault();
+
+    const startX = event.clientX;
+    const start = image.getBoundingClientRect();
+    const ratio = start.height / start.width;
+
+    const resize = (moveEvent: PointerEvent) => {
+      const delta = (moveEvent.clientX - startX) * direction;
+      const clampedWidth = Math.min(
+        Math.max(start.width + delta, MIN_IMAGE_WIDTH),
+        maxWidth
+      );
+      const width = Math.round(clampedWidth);
+
+      setImageSize(image, width, Math.round(width * ratio));
+      setFrame(image.getBoundingClientRect());
+    };
+
+    const finish = () => {
+      window.removeEventListener("pointermove", resize);
+      window.removeEventListener("pointerup", finish);
+      onResized();
+    };
+
+    window.addEventListener("pointermove", resize);
+    window.addEventListener("pointerup", finish);
+  };
+
+  return createPortal(
+    <>
+      <ImageOutline
+        $theme={theme}
+        style={{
+          top: frame.top,
+          left: frame.left,
+          width: frame.width,
+          height: frame.height,
+        }}
+      />
+      {IMAGE_HANDLE_CORNERS.map(({ corner, direction }) => {
+        const top = corner.startsWith("top") ? frame.top : frame.bottom;
+        const left = corner.endsWith("left") ? frame.left : frame.right;
+
+        return (
+          <ImageHandle
+            key={corner}
+            data-image-handle
+            aria-label={`rich-editor-image-handle-${corner}`}
+            $theme={theme}
+            $corner={corner}
+            style={{ top, left }}
+            onPointerDown={(event) => startResize(event, direction)}
+          />
+        );
+      })}
+    </>,
+    document.body
+  );
+}
+
+// Writes the size as width and height attributes, so even a Markdown image saves as <img>.
+const setImageSize = (
+  image: HTMLImageElement,
+  width: number,
+  height: number
+) => {
+  image.removeAttribute(MARKDOWN_IMAGE_FLAG);
+  image.style.removeProperty("width");
+  image.style.removeProperty("height");
+  if (!image.getAttribute("style")) image.removeAttribute("style");
+
+  image.setAttribute("width", String(width));
+  image.setAttribute("height", String(height));
+};
+
+const ImageOutline = styled.div<{ $theme: RichEditorThemeConfig }>`
+  position: fixed;
+  pointer-events: none;
+  outline: 1px solid ${({ $theme }) => $theme.textColor};
+  z-index: 40;
+`;
+
+const ImageHandle = styled.div<{
+  $theme: RichEditorThemeConfig;
+  $corner: (typeof IMAGE_HANDLE_CORNERS)[number]["corner"];
+}>`
+  position: fixed;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border: 1px solid ${({ $theme }) => $theme.textColor};
+  background-color: ${({ $theme }) => $theme.backgroundColor};
+  cursor: ${({ $corner }) =>
+    $corner === "top-left" || $corner === "bottom-right"
+      ? "nwse-resize"
+      : "nesw-resize"};
+  touch-action: none;
+  z-index: 41;
 `;
 
 interface MenuPlacement {

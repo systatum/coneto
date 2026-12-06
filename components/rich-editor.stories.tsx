@@ -120,6 +120,7 @@ By default, all formatting options are enabled except checkboxes.
 | \`allowHeading\` | \`true\` | Enables Markdown headings (\`#\` through \`######\`). |
 | \`allowTable\` | \`true\` | Enables the grid table picker and HTML table editing with cell styles. |
 | \`allowAttachFile\` | \`false\` | Shows the attach file button when \`fileAttacher\` is given. |
+| \`allowImageResizing\` | \`true\` | Shows corner handles on a clicked image to resize it with locked proportions. A resized image saves as \`<img>\` with \`width\` and \`height\`. |
 
 When a formatting option is disabled:
 
