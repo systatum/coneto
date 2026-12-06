@@ -842,6 +842,15 @@ describe("RichEditor", () => {
         cy.get("@editor").find("[data-token-start]").should("exist");
       });
 
+      it("saves the text typed after the token", () => {
+        cy.get("@editor").type("{moveToEnd}Done");
+
+        savedValue(TOKEN_EXAMPLE).should(
+          "eq",
+          "Attach a file with the paperclip button.<{file:photo.png}>Done"
+        );
+      });
+
       it("moves the token to a new line when pressing enter before it", () => {
         placeCaretAfterSentence();
         cy.get("@editor").type("{enter}");

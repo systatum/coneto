@@ -1238,6 +1238,32 @@ describe("RichEditor", () => {
         );
       });
 
+      it("inserts inline markdown into the caret's paragraph", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(
+          <ProductRichEditor
+            value="Hi"
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{
+              onFileDropped: async ({ file }) =>
+                `![${file.name}](${file.name})`,
+            }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          "Hi![first.png](first.png)"
+        );
+      });
+
       it("closes the dialog once every file succeeds", () => {
         cy.mount(
           <ProductRichEditor

@@ -928,6 +928,11 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       temp.innerHTML = html;
       removeDisallowedFormatting(temp);
 
+      const caret = range.startContainer;
+      const caretElement =
+        caret instanceof Element ? caret : caret.parentElement;
+      if (caretElement?.closest(TEXT_BLOCK_SELECTOR)) unwrapLoneParagraph(temp);
+
       const nodes = Array.from(temp.childNodes);
 
       nodes.forEach((node) => {
@@ -3925,6 +3930,20 @@ const clearBlockAlignments = (root: HTMLElement) => {
       block.style.removeProperty("text-align");
       if (!block.getAttribute("style")) block.removeAttribute("style");
     });
+};
+
+const TEXT_BLOCK_SELECTOR = "p, li, h1, h2, h3, h4, h5, h6, td, th";
+
+// Unwraps the paragraph marked puts around inline Markdown, so it joins the caret's block.
+const unwrapLoneParagraph = (root: HTMLElement) => {
+  const [paragraph] = Array.from(root.children);
+  const isLoneParagraph =
+    root.children.length === 1 &&
+    paragraph.tagName === "P" &&
+    root.textContent?.trim() === paragraph.textContent?.trim();
+
+  if (isLoneParagraph)
+    root.replaceChildren(...Array.from(paragraph.childNodes));
 };
 
 // Counts images, checkboxes and tokens as content, since they carry no text of their own.
