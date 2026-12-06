@@ -2001,7 +2001,9 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
           const tempDiv = document.createElement("div");
           tempDiv.appendChild(afterFragment);
-          newP.innerHTML = tempDiv.innerHTML || "<br>";
+          newP.innerHTML = hasBlockContent(tempDiv)
+            ? tempDiv.innerHTML
+            : "<br>";
 
           if (!hasBlockContent(host)) {
             host.innerHTML = "<br>";

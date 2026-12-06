@@ -326,6 +326,22 @@ describe("RichEditor", () => {
     });
   });
 
+  context("when pressing enter at the end of bold text", () => {
+    it("opens a full height line", () => {
+      cy.findByRole("textbox").click().type("Plain{enter}{ctrl}b");
+      cy.findByRole("textbox").type("Bold{enter}");
+
+      cy.findByRole("textbox")
+        .find("p")
+        .then(($paragraphs) => {
+          const plainLine = $paragraphs[0].getBoundingClientRect().height;
+          const newLine = $paragraphs[2].getBoundingClientRect().height;
+
+          expect(newLine).to.eq(plainLine);
+        });
+    });
+  });
+
   context("italic", () => {
     context("when pressed after selecting the whole word", () => {
       it("renders the text in italic", () => {
