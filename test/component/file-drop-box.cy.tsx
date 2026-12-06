@@ -155,6 +155,28 @@ describe("FileDropBox", () => {
     });
   });
 
+  context("cursor", () => {
+    it("shows a pointer over the clickable drop area", () => {
+      cy.mount(<FileDropBox />);
+
+      cy.findByLabelText("file-drop-box-area").should(
+        "have.css",
+        "cursor",
+        "pointer"
+      );
+    });
+
+    it("keeps the not-allowed cursor when disabled", () => {
+      cy.mount(<FileDropBox disabled />);
+
+      cy.findByLabelText("file-drop-box-area").should(
+        "have.css",
+        "cursor",
+        "not-allowed"
+      );
+    });
+  });
+
   context("placeholder", () => {
     context("when given ReactNode", () => {
       it("renders the ReactNode placeholder", () => {

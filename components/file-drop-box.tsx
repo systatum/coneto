@@ -219,6 +219,7 @@ function FileDropBox({
       $successStyle={styles?.successStyle}
       $isDragging={isDragging}
       $progress={progress}
+      $disabled={disabled}
       aria-label="file-drop-box-area"
       onClick={() => {
         if (disabled) return;
@@ -416,6 +417,7 @@ const ContentWrapper = styled.div<{
 
 const DropArea = styled.div<{
   $isDragging: boolean;
+  $disabled?: boolean;
   $progress: ProgressProps;
   $dragOverStyle?: CSSProp;
   $successStyle?: CSSProp;
@@ -430,6 +432,13 @@ const DropArea = styled.div<{
   justify-content: space-between;
   border-radius: 4px;
   width: 100%;
+
+  ${({ $progress, $disabled }) =>
+    $progress === "idle" &&
+    !$disabled &&
+    css`
+      cursor: pointer;
+    `}
 
   color: ${({ $theme }) => $theme.textColor};
   background-color: ${({ $theme }) => $theme.backgroundColor};
