@@ -9,7 +9,11 @@ import {
 } from "./../../components/rich-editor";
 import { useEffect, useRef, useState } from "react";
 import { css } from "styled-components";
-import { RiArrowRightSLine, RiPrinterFill } from "@remixicon/react";
+import {
+  RiArrowRightSLine,
+  RiImageAddLine,
+  RiPrinterFill,
+} from "@remixicon/react";
 import { generateSentence } from "./../../lib/text";
 import { Badge } from "./../../components/badge";
 
@@ -1324,6 +1328,28 @@ describe("RichEditor", () => {
         cy.findByLabelText("rich-editor-toolbar-attach-file").click();
 
         cy.findByText("Upload a picture").should("exist");
+      });
+
+      it("draws the attach button with the given icon", () => {
+        cy.mount(
+          <>
+            <RiImageAddLine aria-label="expected-icon" />
+            <ProductRichEditor
+              formatting={{ allowAttachFile: true }}
+              fileAttacher={{ onFileDropped: toImage }}
+              icons={{ attachFile: { image: RiImageAddLine } }}
+            />
+          </>
+        );
+
+        cy.findByLabelText("expected-icon")
+          .find("path")
+          .invoke("attr", "d")
+          .then((expectedPath) => {
+            cy.findByLabelText("rich-editor-toolbar-attach-file")
+              .find("path")
+              .should("have.attr", "d", expectedPath);
+          });
       });
 
       it("calls the drop box onComplete", () => {

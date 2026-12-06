@@ -2,6 +2,7 @@ import {
   RiArrowRightSLine,
   RiDeleteBinLine,
   RiFileCopyLine,
+  RiImageAddLine,
   RiPrinterFill,
 } from "@remixicon/react";
 import { Meta, StoryObj } from "@storybook/react";
@@ -17,6 +18,7 @@ import {
   RichEditorCodeAction,
   RichEditorFileAttacher,
   RichEditorFileDroppedArgs,
+  RichEditorIcons,
   RichEditorTokenRenderer,
 } from "./rich-editor";
 import { Title } from "./title";
@@ -220,6 +222,7 @@ const x = 1;
 - \`toolbarRightPanel\` — Custom React node
 - \`autogrow\` — Enable dynamic height
 - \`labels\` — Custom UI text: \`attachFileDialogTitle\` titles the attach file dialog, and defaults to "Attach file".
+- \`icons\` — Custom toolbar icons as Figure props: \`attachFile\` replaces the attach file button's paperclip.
 - \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message. \`RichEditor.embedFile(file, { maxBytes })\` reads a file as a data URL for embedding, and rejects files over \`maxBytes\`, which defaults to 1 MB.
 - \`height\` — Fixed height
 - \`styles\` — Custom styling overrides
@@ -777,10 +780,11 @@ interface FileExampleProps {
   title: string;
   fileAttacher: RichEditorFileAttacher;
   tokenRenderers?: RichEditorTokenRenderer;
+  icons?: RichEditorIcons;
 }
 
 function FileExample(props: FileExampleProps) {
-  const { title, fileAttacher, tokenRenderers } = props;
+  const { title, fileAttacher, tokenRenderers, icons } = props;
   const { currentTheme } = useTheme();
   const [value, setValue] = useState(
     "Attach a file with the paperclip button. "
@@ -795,6 +799,7 @@ function FileExample(props: FileExampleProps) {
         formatting={{ allowAttachFile: true }}
         fileAttacher={fileAttacher}
         tokenRenderers={tokenRenderers}
+        icons={icons}
       />
       <pre
         aria-label="saved-value"
@@ -834,6 +839,10 @@ async function toFileToken(args: RichEditorFileDroppedArgs) {
   return `<{file:${args.file.name}}>`;
 }
 
+const IMAGE_ICONS: RichEditorIcons = {
+  attachFile: { image: RiImageAddLine },
+};
+
 const FILE_TOKEN_RENDERERS: RichEditorTokenRenderer = {
   "<{file:": {
     endToken: "}>",
@@ -850,6 +859,7 @@ export const WithFile: Story = {
           accept: "image/*",
           onFileDropped: uploadToMemory,
         }}
+        icons={IMAGE_ICONS}
       />
       <FileExample
         title="Embedded"
@@ -857,6 +867,7 @@ export const WithFile: Story = {
           accept: "image/*",
           onFileDropped: embedImage,
         }}
+        icons={IMAGE_ICONS}
       />
       <FileExample
         title="Render to custom token"

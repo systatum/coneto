@@ -91,6 +91,11 @@ export interface RichEditorProps {
   formatting?: RichEditorFormatting;
   fileAttacher?: RichEditorFileAttacher;
   labels?: RichEditorLabels;
+  icons?: RichEditorIcons;
+}
+
+export interface RichEditorIcons {
+  attachFile?: FigureProps;
 }
 
 export interface RichEditorLabels {
@@ -386,6 +391,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       formatting,
       fileAttacher,
       labels,
+      icons,
     },
     ref
   ) => {
@@ -2665,7 +2671,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                 {allowAttachFile && fileAttacher && (
                   <RichEditorToolbarButton
                     ariaLabel="rich-editor-toolbar-attach-file"
-                    icon={{ image: RiAttachment2 }}
+                    icon={{ image: RiAttachment2, ...icons?.attachFile }}
                     onClick={openAttachDialog}
                   />
                 )}
