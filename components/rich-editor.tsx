@@ -2970,6 +2970,11 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         {fileAttacher && (
           <Dialog
             title={attachFileDialogTitle}
+            styles={{
+              containerStyle: css`
+                width: 560px;
+              `,
+            }}
             isOpen={isAttachDialogOpen}
             onVisibilityChange={(isOpen) => setIsAttachDialogOpen(!!isOpen)}
           >

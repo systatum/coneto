@@ -1372,6 +1372,25 @@ describe("RichEditor", () => {
         cy.findByText("Drop an image here").should("exist");
       });
 
+      it("widens the dialog to fit the drop box", () => {
+        cy.viewport(1000, 700);
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+          />
+        );
+
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+
+        cy.findByLabelText("dialog-wrapper").should(
+          "have.css",
+          "width",
+          "560px"
+        );
+      });
+
       it("titles the dialog with the given label", () => {
         cy.mount(
           <ProductRichEditor
