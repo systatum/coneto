@@ -1303,6 +1303,50 @@ describe("RichEditor", () => {
         );
       });
 
+      context("when the image is taller than the editor", () => {
+        // Asserts whether the handle is what the user sees and grabs at its center.
+        function expectHandleShown(corner: string, isShown: boolean) {
+          cy.findByLabelText(`rich-editor-image-handle-${corner}`).should(
+            ($handle) => {
+              const handle = $handle[0];
+              const { left, top, width, height } =
+                handle.getBoundingClientRect();
+              const atCenter = handle.ownerDocument.elementFromPoint(
+                left + width / 2,
+                top + height / 2
+              );
+
+              expect(atCenter === handle).to.equal(isShown);
+            }
+          );
+        }
+
+        beforeEach(() => {
+          cy.viewport(800, 600);
+          cy.mount(
+            <ProductRichEditor
+              value={`<img src="${wideImage}" alt="pic" width="1000" height="500">`}
+            />
+          );
+
+          cy.findByAltText("pic").click("top");
+        });
+
+        it("hides the handles beyond the editor's edge", () => {
+          expectHandleShown("bottom-right", false);
+        });
+
+        it("keeps the handles inside the editor shown", () => {
+          expectHandleShown("top-left", true);
+        });
+
+        it("reveals the handles once scrolled into the editor", () => {
+          cy.findByRole("textbox").scrollTo("bottom");
+
+          expectHandleShown("bottom-right", true);
+        });
+      });
+
       it("shows no handles when resizing is disallowed", () => {
         cy.mount(
           <ProductRichEditor

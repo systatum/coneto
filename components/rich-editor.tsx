@@ -3013,6 +3013,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         {resizingImage && (
           <ImageResizer
             image={resizingImage}
+            editor={editorRef.current}
             maxWidth={getImageMaxWidth()}
             theme={richEditorTheme}
             onResized={handleEditorChange}
@@ -3325,6 +3326,7 @@ const MIN_IMAGE_WIDTH = 24;
 
 interface ImageResizerProps {
   image: HTMLImageElement;
+  editor: HTMLElement;
   maxWidth: number;
   theme: RichEditorThemeConfig;
   onResized: () => void;
@@ -3332,11 +3334,15 @@ interface ImageResizerProps {
 
 // Draws corner handles over the image, outside the editable content so they never save.
 function ImageResizer(props: ImageResizerProps) {
-  const { image, maxWidth, theme, onResized } = props;
+  const { image, editor, maxWidth, theme, onResized } = props;
   const [frame, setFrame] = useState(() => image.getBoundingClientRect());
+  const [bounds, setBounds] = useState(() => editor.getBoundingClientRect());
 
   useLayoutEffect(() => {
-    const track = () => setFrame(image.getBoundingClientRect());
+    const track = () => {
+      setFrame(image.getBoundingClientRect());
+      setBounds(editor.getBoundingClientRect());
+    };
 
     track();
     window.addEventListener("scroll", track, true);
@@ -3346,7 +3352,7 @@ function ImageResizer(props: ImageResizerProps) {
       window.removeEventListener("scroll", track, true);
       window.removeEventListener("resize", track);
     };
-  }, [image]);
+  }, [image, editor]);
 
   // Resizes from the horizontal drag only, since the proportions stay locked.
   const startResize = (event: React.PointerEvent, direction: number) => {
@@ -3378,20 +3384,31 @@ function ImageResizer(props: ImageResizerProps) {
     window.addEventListener("pointerup", finish);
   };
 
+  const top = frame.top - bounds.top;
+  const left = frame.left - bounds.left;
+
+  // Clips the overlay to the editor, so parts of a scrolled image never spill outside.
   return createPortal(
-    <>
+    <ImageResizerClip
+      style={{
+        top: bounds.top,
+        left: bounds.left,
+        width: bounds.width,
+        height: bounds.height,
+      }}
+    >
       <ImageOutline
         $theme={theme}
         style={{
-          top: frame.top,
-          left: frame.left,
+          top,
+          left,
           width: frame.width,
           height: frame.height,
         }}
       />
       {IMAGE_HANDLE_CORNERS.map(({ corner, direction }) => {
-        const top = corner.startsWith("top") ? frame.top : frame.bottom;
-        const left = corner.endsWith("left") ? frame.left : frame.right;
+        const handleTop = corner.startsWith("top") ? top : top + frame.height;
+        const handleLeft = corner.endsWith("left") ? left : left + frame.width;
 
         return (
           <ImageHandle
@@ -3400,12 +3417,12 @@ function ImageResizer(props: ImageResizerProps) {
             aria-label={`rich-editor-image-handle-${corner}`}
             $theme={theme}
             $corner={corner}
-            style={{ top, left }}
+            style={{ top: handleTop, left: handleLeft }}
             onPointerDown={(event) => startResize(event, direction)}
           />
         );
       })}
-    </>,
+    </ImageResizerClip>,
     document.body
   );
 }
@@ -3425,21 +3442,28 @@ const setImageSize = (
   image.setAttribute("height", String(height));
 };
 
-const ImageOutline = styled.div<{ $theme: RichEditorThemeConfig }>`
+const ImageResizerClip = styled.div`
   position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 40;
+`;
+
+const ImageOutline = styled.div<{ $theme: RichEditorThemeConfig }>`
+  position: absolute;
   pointer-events: none;
   outline: 1px solid ${({ $theme }) => $theme.textColor};
-  z-index: 40;
 `;
 
 const ImageHandle = styled.div<{
   $theme: RichEditorThemeConfig;
   $corner: (typeof IMAGE_HANDLE_CORNERS)[number]["corner"];
 }>`
-  position: fixed;
+  position: absolute;
   width: 10px;
   height: 10px;
   transform: translate(-50%, -50%);
+  pointer-events: auto;
   border: 1px solid ${({ $theme }) => $theme.textColor};
   background-color: ${({ $theme }) => $theme.backgroundColor};
   cursor: ${({ $corner }) =>
@@ -3447,7 +3471,6 @@ const ImageHandle = styled.div<{
       ? "nwse-resize"
       : "nesw-resize"};
   touch-action: none;
-  z-index: 41;
 `;
 
 interface MenuPlacement {
