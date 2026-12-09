@@ -2519,6 +2519,45 @@ describe("RichEditor", () => {
       });
     });
 
+    context("when editing inside a code block", () => {
+      function lastMarkdown() {
+        return cy.get("@change").its("lastCall.args.0");
+      }
+
+      it("keeps the block fenced and the rest of the markdown as is", () => {
+        cy.mount(
+          <RichEditor
+            mode="markdown-editor"
+            value={"# Title\n\n```py\nx = 1\n```"}
+            onChange={cy.stub().as("change")}
+          />
+        );
+
+        cy.get(".cm-line").contains("x = 1").realClick();
+        cy.findByRole("textbox", { name: "rich-editor-code" }).type("{end}2");
+
+        lastMarkdown().should("match", /^# Title\s*\n```\w*\nx = 12\n```\s*$/);
+      });
+
+      it("fences past the backticks in its code", () => {
+        cy.mount(
+          <RichEditor
+            mode="markdown-editor"
+            value={"````md\n```sh\nls\n```\n````"}
+            onChange={cy.stub().as("change")}
+          />
+        );
+
+        cy.findAllByLabelText("rich-editor-code").should("have.length", 1);
+        cy.get(".cm-line").first().realClick();
+        cy.realPress("ArrowDown");
+        cy.realPress("End");
+        cy.realType("a");
+
+        lastMarkdown().should("match", /^````\w*\n```sh\nlsa\n```\n````\s*$/);
+      });
+    });
+
     context("complex behavior", () => {
       beforeEach(() => {
         cy.findByLabelText("rich-editor-code").should("not.exist");

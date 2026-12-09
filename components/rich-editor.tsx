@@ -444,12 +444,13 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       })
     );
 
-    const turndownServiceRef = useRef<TurndownService>(new TurndownService());
     const turndownService = new TurndownService();
+    // code blocks convert the editor on their own edits, so they get this same converter
+    const turndownServiceRef = useRef<TurndownService>(turndownService);
+    turndownServiceRef.current = turndownService;
 
     CodeEditor.addFencedCodeRule(turndownService);
     addHtmlTableRule(turndownService);
-    addHtmlTableRule(turndownServiceRef.current);
 
     turndownService.addRule("atxHeading", {
       filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
@@ -896,7 +897,6 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       const rules = buildTurndownRules(tokenRenderers);
       rules.forEach(({ name, filter, replacement }) => {
         turndownService.addRule(name, { filter, replacement });
-        turndownServiceRef.current.addRule(name, { filter, replacement });
       });
 
       // build extensions
