@@ -2,13 +2,18 @@ import marked from "./../../lib/marked/marked";
 import {
   RichEditor,
   RichEditorCodeAction,
+  RichEditorFileDroppedArgs,
   RichEditorMode,
   RichEditorProps,
   RichEditorRef,
 } from "./../../components/rich-editor";
 import { useEffect, useRef, useState } from "react";
 import { css } from "styled-components";
-import { RiArrowRightSLine, RiPrinterFill } from "@remixicon/react";
+import {
+  RiArrowRightSLine,
+  RiImageAddLine,
+  RiPrinterFill,
+} from "@remixicon/react";
 import { generateSentence } from "./../../lib/text";
 import { Badge } from "./../../components/badge";
 
@@ -410,16 +415,62 @@ describe("RichEditor", () => {
     });
   });
 
+  context("toolbar overflow", () => {
+    beforeEach(() => {
+      cy.viewport(320, 500);
+    });
+
+    it("scrolls the toolbar buttons sideways", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-bold")
+        .parent()
+        .should("have.css", "overflow-x", "auto")
+        .then(($panel) => {
+          expect($panel[0].scrollWidth).to.be.greaterThan(
+            $panel[0].clientWidth
+          );
+        });
+    });
+
+    it("hides the toolbar scrollbar", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-bold")
+        .parent()
+        .should("have.css", "scrollbar-width", "none");
+    });
+
+    it("shows the heading menu outside the scrolling toolbar", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-heading-menu")
+        .scrollIntoView()
+        .click();
+
+      cy.findByLabelText("tip-menu").should("be.visible");
+    });
+
+    it("shows the table grid outside the scrolling toolbar", () => {
+      cy.mount(<ProductRichEditor />);
+
+      cy.findByLabelText("rich-editor-toolbar-table").scrollIntoView().click();
+
+      cy.findByLabelText("rich-editor-table-grid").should("be.visible");
+    });
+  });
+
   context("heading menu placement", () => {
     it("opens the heading menu directly under its toolbar button", () => {
       cy.mount(
         <ProductRichEditor mode={RichEditorMode.MarkdownEditor} value="" />
       );
 
+      cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
+
+      // Measures the button after opening, since an overflowing menu scrolls the page.
       cy.findByLabelText("rich-editor-toolbar-heading-menu").then(($button) => {
         const button = $button[0].getBoundingClientRect();
-
-        cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
 
         cy.findByLabelText("tip-menu").then(($menu) => {
           const menu = $menu[0].getBoundingClientRect();
@@ -432,19 +483,17 @@ describe("RichEditor", () => {
   });
 
   context("formatting rule", () => {
-    it("keeps GFM strikethrough disabled", () => {
-      cy.mount(<ProductRichEditor value="~~gone~~" />);
-
-      cy.get("del").should("not.exist");
-      cy.findByRole("textbox").should("contain.text", "gone");
-    });
-
     it("renders except checkboxes and code", () => {
       cy.mount(<ProductRichEditor />);
 
       cy.findByLabelText("rich-editor-toolbar-bold").should("exist");
       cy.findByLabelText("rich-editor-toolbar-italic").should("exist");
       cy.findByLabelText("rich-editor-toolbar-underline").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-strikethrough").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-left").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-center").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-right").should("exist");
+      cy.findByLabelText("rich-editor-toolbar-align-justify").should("exist");
       cy.findByLabelText("rich-editor-toolbar-ordered-list").should("exist");
       cy.findByLabelText("rich-editor-toolbar-unordered-list").should("exist");
       cy.findByLabelText("rich-editor-toolbar-heading-menu").should("exist");
@@ -452,6 +501,7 @@ describe("RichEditor", () => {
 
       cy.findByLabelText("rich-editor-toolbar-checkbox").should("not.exist");
       cy.findByLabelText("rich-editor-toolbar-code-block").should("not.exist");
+      cy.findByLabelText("rich-editor-toolbar-attach-file").should("not.exist");
     });
 
     context("when make all false", () => {
@@ -465,6 +515,8 @@ describe("RichEditor", () => {
               allowOrderedList: false,
               allowTable: false,
               allowUnderline: false,
+              allowStrikethrough: false,
+              allowAligning: false,
               allowUnorderedList: false,
             }}
           />
@@ -473,6 +525,21 @@ describe("RichEditor", () => {
         cy.findByLabelText("rich-editor-toolbar-bold").should("not.exist");
         cy.findByLabelText("rich-editor-toolbar-italic").should("not.exist");
         cy.findByLabelText("rich-editor-toolbar-underline").should("not.exist");
+        cy.findByLabelText("rich-editor-toolbar-strikethrough").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-left").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-center").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-right").should(
+          "not.exist"
+        );
+        cy.findByLabelText("rich-editor-toolbar-align-justify").should(
+          "not.exist"
+        );
         cy.findByLabelText("rich-editor-toolbar-ordered-list").should(
           "not.exist"
         );
@@ -653,7 +720,7 @@ describe("RichEditor", () => {
 
     context("allowUnderline", () => {
       context("with true and typing", () => {
-        it("renders the markdown with ~", () => {
+        it("renders the markdown with <u>", () => {
           cy.window().then((win) => {
             cy.spy(win.console, "log").as("consoleLog");
           });
@@ -663,7 +730,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: true,
               }}
-              value="~Test~"
+              value="<u>Test</u>"
             />
           );
 
@@ -671,7 +738,10 @@ describe("RichEditor", () => {
 
           cy.findByLabelText("toolbar-print").click();
 
-          cy.get("@consoleLog").should("have.been.calledWith", "~Test123~");
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            "<u>Test123</u>"
+          );
         });
 
         it("renders the html with <u>", () => {
@@ -680,7 +750,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: true,
               }}
-              value="~Test~"
+              value="<u>Test</u>"
             />
           );
 
@@ -691,10 +761,38 @@ describe("RichEditor", () => {
             .then((html) => html.replace(/\n/g, ""))
             .should("eq", "<p><u>Test123</u></p>");
         });
+
+        it("does not read ~ as underline", () => {
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowUnderline: true,
+              }}
+              value="~Test~"
+            />
+          );
+
+          cy.findByRole("textbox").find("u").should("not.exist");
+        });
+
+        it("serializes the toolbar underline as <u>", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-underline").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "<u>Test</u>");
+        });
       });
 
       context("with false and typing", () => {
-        it("renders the markdown without ~", () => {
+        it("renders the markdown without <u>", () => {
           cy.window().then((win) => {
             cy.spy(win.console, "log").as("consoleLog");
           });
@@ -704,7 +802,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: false,
               }}
-              value="~Test~"
+              value="<u>Test</u>"
             />
           );
 
@@ -721,7 +819,7 @@ describe("RichEditor", () => {
               formatting={{
                 allowUnderline: false,
               }}
-              value="Test"
+              value="<u>Test</u>"
             />
           );
 
@@ -732,6 +830,795 @@ describe("RichEditor", () => {
             .then((html) => html.replace(/\n/g, ""))
             .should("eq", "<p>Test123</p>");
         });
+      });
+    });
+
+    context("allowStrikethrough", () => {
+      context("with true and typing", () => {
+        it("renders the markdown with ~~", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="~Test~" />);
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "~~Test123~~");
+        });
+
+        it("renders the html with <del>", () => {
+          cy.mount(<ProductRichEditor value="~Test~" />);
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByRole("textbox")
+            .invoke("html")
+            .then((html) => html.replace(/\n/g, ""))
+            .should("eq", "<p><del>Test123</del></p>");
+        });
+
+        it("serializes the toolbar strikethrough as ~~", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-strikethrough").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "~~Test~~");
+        });
+      });
+
+      context("with false and typing", () => {
+        it("renders the markdown without ~", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowStrikethrough: false,
+              }}
+              value="~Test~"
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "Test123");
+        });
+
+        it("renders the html without <del>", () => {
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowStrikethrough: false,
+              }}
+              value="<del>Test</del>"
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByRole("textbox")
+            .invoke("html")
+            .then((html) => html.replace(/\n/g, ""))
+            .should("eq", "<p>Test123</p>");
+        });
+      });
+    });
+
+    context("allowAligning", () => {
+      const centeredParagraph = '<p style="text-align: center;">Test</p>';
+
+      context("with true and typing", () => {
+        it("renders the markdown with the aligned html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;">Test123</p>'
+          );
+        });
+
+        it("marks the alignment of the block under the caret", () => {
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click();
+
+          cy.findByLabelText("rich-editor-toolbar-align-center").should(
+            "have.attr",
+            "aria-pressed",
+            "true"
+          );
+        });
+
+        it("serializes the toolbar justify as an aligned html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-justify").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: justify;">Test</p>'
+          );
+        });
+
+        it("serializes the toolbar left alignment as plain markdown", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-left").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "Test");
+        });
+
+        it("serializes an aligned heading as an html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="## Title" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-right").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<h2 style="text-align: right;">Title</h2>'
+          );
+        });
+
+        it("serializes a list with an aligned item as an html block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value="* Test" />);
+
+          cy.findByRole("textbox").click();
+          cy.findByLabelText("rich-editor-toolbar-align-center").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<ul><li style="text-align: center;">Test</li></ul>'
+          );
+        });
+        it("saves bold in an aligned block as <strong>", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click().type("{selectall}");
+          cy.findByLabelText("rich-editor-toolbar-bold").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;"><strong>Test</strong></p>'
+          );
+        });
+
+        it("saves strikethrough in an aligned block as <del>", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(<ProductRichEditor value={centeredParagraph} />);
+
+          cy.findByRole("textbox").click().type("{selectall}");
+          cy.findByLabelText("rich-editor-toolbar-strikethrough").click();
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;"><del>Test</del></p>'
+          );
+        });
+
+        it("drops disallowed bold from an aligned block", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(
+            <ProductRichEditor
+              formatting={{ allowBold: false }}
+              value='<p style="text-align: center;"><strong>Test</strong></p>'
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("!");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should(
+            "have.been.calledWith",
+            '<p style="text-align: center;">Test!</p>'
+          );
+        });
+      });
+
+      context("with false and typing", () => {
+        it("renders the markdown without the alignment", () => {
+          cy.window().then((win) => {
+            cy.spy(win.console, "log").as("consoleLog");
+          });
+
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowAligning: false,
+              }}
+              value={centeredParagraph}
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByLabelText("toolbar-print").click();
+
+          cy.get("@consoleLog").should("have.been.calledWith", "Test123");
+        });
+
+        it("renders the html without the alignment", () => {
+          cy.mount(
+            <ProductRichEditor
+              formatting={{
+                allowAligning: false,
+              }}
+              value={centeredParagraph}
+            />
+          );
+
+          cy.findByRole("textbox").click().realType("123");
+
+          cy.findByRole("textbox")
+            .invoke("html")
+            .then((html) => html.replace(/\n/g, ""))
+            .should("eq", "<p>Test123</p>");
+        });
+      });
+    });
+
+    context("task list", () => {
+      it("renders one checkbox per task item", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowCheckBoxes: true }}
+            value={"1. [ ] first\n2. [x] second"}
+          />
+        );
+
+        cy.findByRole("textbox")
+          .find("input[type=checkbox]")
+          .should("have.length", 2);
+      });
+    });
+
+    context("images", () => {
+      it("saves an html image as written", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(
+          <ProductRichEditor value='Hi <img src="pic.png" alt="pic" width="48">' />
+        );
+
+        cy.findByRole("textbox").click().realType("!");
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          'Hi <img src="pic.png" alt="pic" width="48">!'
+        );
+      });
+
+      it("saves a markdown image as written", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value="Hi ![pic](pic.png)" />);
+
+        cy.findByRole("textbox").click().realType("!");
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          "Hi ![pic](pic.png)!"
+        );
+      });
+
+      it("moves an inline image to a new line when pressing enter before it", () => {
+        cy.mount(<ProductRichEditor value='Hi<img src="pic.png">' />);
+
+        cy.findByText("Hi").then(($paragraph) => {
+          const text = $paragraph[0].firstChild as Text;
+          const doc = text.ownerDocument;
+          const range = doc.createRange();
+
+          range.setStart(text, 2);
+          range.collapse(true);
+          doc.getSelection()!.removeAllRanges();
+          doc.getSelection()!.addRange(range);
+        });
+        cy.findByRole("textbox").realPress("Enter");
+
+        cy.findByRole("textbox").find("p").eq(1).find("img").should("exist");
+      });
+
+      it("keeps an image-only paragraph when pressing enter after it", () => {
+        cy.mount(<ProductRichEditor value="![pic](pic.png)" />);
+
+        cy.findByRole("textbox").click().realPress("Enter");
+
+        cy.findByRole("textbox").find("p").eq(0).find("img").should("exist");
+      });
+
+      it("keeps a paragraph that holds only an image", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value={"Hi\n\n![pic](pic.png)"} />);
+
+        cy.findByText("Hi").click().realType("!");
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          "Hi!\n  \n![pic](pic.png)"
+        );
+      });
+    });
+
+    context("allowImageResizing", () => {
+      const wideImage =
+        "data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27100%27%20height=%2750%27/%3E";
+      const htmlImage = `<img src="${wideImage}" alt="pic" width="100" height="50">`;
+
+      function dragHandle(corner: string, deltaX: number) {
+        cy.findByLabelText(`rich-editor-image-handle-${corner}`)
+          .realMouseDown({ position: "center" })
+          .realMouseMove(deltaX, 0, { position: "center" })
+          .realMouseUp({ position: "center" });
+      }
+
+      it("shows four corner handles when clicking an image", () => {
+        cy.mount(<ProductRichEditor value={htmlImage} />);
+
+        cy.findByAltText("pic").click();
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should("exist");
+        cy.findByLabelText("rich-editor-image-handle-top-right").should(
+          "exist"
+        );
+        cy.findByLabelText("rich-editor-image-handle-bottom-left").should(
+          "exist"
+        );
+        cy.findByLabelText("rich-editor-image-handle-bottom-right").should(
+          "exist"
+        );
+      });
+
+      it("hides the handles when clicking outside the image", () => {
+        cy.mount(<ProductRichEditor value={`Hi\n\n${htmlImage}`} />);
+
+        cy.findByAltText("pic").click();
+        cy.findByText("Hi").click();
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should(
+          "not.exist"
+        );
+      });
+
+      it("resizes the image keeping its proportions", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value={htmlImage} />);
+
+        cy.findByAltText("pic").click();
+        dragHandle("bottom-right", 50);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          `<img src="${wideImage}" alt="pic" width="150" height="75">`
+        );
+      });
+
+      it("shrinks the image when dragging a left handle inward", () => {
+        cy.mount(<ProductRichEditor value={htmlImage} />);
+
+        cy.findByAltText("pic").click();
+        dragHandle("top-left", 20);
+
+        cy.findByAltText("pic")
+          .should("have.attr", "width", "80")
+          .and("have.attr", "height", "40");
+      });
+
+      it("saves a resized markdown image as html", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(<ProductRichEditor value={`![pic](${wideImage})`} />);
+
+        cy.findByAltText("pic").click();
+        dragHandle("bottom-right", 50);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          `<img src="${wideImage}" alt="pic" width="150" height="75">`
+        );
+      });
+
+      context("when the image is taller than the editor", () => {
+        // Asserts whether the handle is what the user sees and grabs at its center.
+        function expectHandleShown(corner: string, isShown: boolean) {
+          cy.findByLabelText(`rich-editor-image-handle-${corner}`).should(
+            ($handle) => {
+              const handle = $handle[0];
+              const { left, top, width, height } =
+                handle.getBoundingClientRect();
+              const atCenter = handle.ownerDocument.elementFromPoint(
+                left + width / 2,
+                top + height / 2
+              );
+
+              expect(atCenter === handle).to.equal(isShown);
+            }
+          );
+        }
+
+        beforeEach(() => {
+          cy.viewport(800, 600);
+          cy.mount(
+            <ProductRichEditor
+              value={`<img src="${wideImage}" alt="pic" width="1000" height="500">`}
+            />
+          );
+
+          cy.findByAltText("pic").click("top");
+        });
+
+        it("hides the handles beyond the editor's edge", () => {
+          expectHandleShown("bottom-right", false);
+        });
+
+        it("keeps the handles inside the editor shown", () => {
+          expectHandleShown("top-left", true);
+        });
+
+        it("reveals the handles once scrolled into the editor", () => {
+          cy.findByRole("textbox").scrollTo("bottom");
+
+          expectHandleShown("bottom-right", true);
+        });
+      });
+
+      it("shows no handles when resizing is disallowed", () => {
+        cy.mount(
+          <ProductRichEditor
+            value={htmlImage}
+            formatting={{ allowImageResizing: false }}
+          />
+        );
+
+        cy.findByAltText("pic").click();
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should(
+          "not.exist"
+        );
+      });
+
+      it("shows no handles in view-only mode", () => {
+        cy.mount(<ProductRichEditor value={htmlImage} mode="view-only" />);
+
+        cy.findByAltText("pic").click({ force: true });
+
+        cy.findByLabelText("rich-editor-image-handle-top-left").should(
+          "not.exist"
+        );
+      });
+    });
+
+    context("allowAttachFile", () => {
+      const firstImage = {
+        contents: Cypress.Buffer.from("first"),
+        fileName: "first.png",
+      };
+      const secondImage = {
+        contents: Cypress.Buffer.from("second"),
+        fileName: "second.png",
+      };
+
+      const toImage = async ({ file }: RichEditorFileDroppedArgs) =>
+        `<img src="${file.name}">`;
+
+      function attachFiles(files: (typeof firstImage)[]) {
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+        cy.findByLabelText("file-drop-box-area").selectFile(files, {
+          action: "drag-drop",
+        });
+      }
+
+      it("inserts the markup each dropped file resolves to", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(
+          <ProductRichEditor
+            value="Hi"
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+          />
+        );
+
+        attachFiles([firstImage, secondImage]);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          'Hi<img src="first.png"><img src="second.png">'
+        );
+      });
+
+      it("inserts inline markdown into the caret's paragraph", () => {
+        cy.window().then((win) => {
+          cy.spy(win.console, "log").as("consoleLog");
+        });
+
+        cy.mount(
+          <ProductRichEditor
+            value="Hi"
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{
+              onFileDropped: async ({ file }) =>
+                `![${file.name}](${file.name})`,
+            }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.findByLabelText("toolbar-print").click();
+
+        cy.get("@consoleLog").should(
+          "have.been.calledWith",
+          "Hi![first.png](first.png)"
+        );
+      });
+
+      context("when the content has edge newlines", () => {
+        function mountWithContent(content: string) {
+          cy.mount(
+            <ProductRichEditor
+              value="Hi"
+              formatting={{ allowAttachFile: true }}
+              fileAttacher={{ onFileDropped: async () => content }}
+            />
+          );
+
+          attachFiles([firstImage]);
+          cy.findByRole("textbox").find("img").should("exist");
+        }
+
+        it("starts the content on a new line after a leading newline", () => {
+          mountWithContent('\n<img src="first.png">');
+
+          cy.findByRole("textbox").find("p").eq(0).should("have.text", "Hi");
+          cy.findByRole("textbox").find("p").eq(1).find("img").should("exist");
+        });
+
+        it("keeps the caret right after the content without a trailing newline", () => {
+          mountWithContent('\n<img src="first.png">');
+
+          cy.findByRole("textbox").realType("x");
+
+          cy.findByRole("textbox").find("p").eq(1).should("have.text", "x");
+        });
+
+        it("moves the caret to a new line after a trailing newline", () => {
+          mountWithContent('<img src="first.png">\n');
+
+          cy.findByRole("textbox").realType("x");
+
+          cy.findByRole("textbox").find("p").eq(0).find("img").should("exist");
+          cy.findByRole("textbox").find("p").eq(1).should("have.text", "x");
+        });
+      });
+
+      it("closes the dialog once every file succeeds", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.findByLabelText("file-drop-box-area").should("not.exist");
+      });
+
+      it("shows the reason a file fails", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{
+              onFileDropped: async () => {
+                throw new Error("File is too large");
+              },
+            }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.findByText("File is too large").should("exist");
+      });
+
+      it("passes the remaining props to the drop box", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{
+              onFileDropped: toImage,
+              placeholder: "Drop an image here",
+            }}
+          />
+        );
+
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+
+        cy.findByText("Drop an image here").should("exist");
+      });
+
+      it("widens the dialog to fit the drop box", () => {
+        cy.viewport(1000, 700);
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+          />
+        );
+
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+
+        cy.findByLabelText("dialog-wrapper").should(
+          "have.css",
+          "width",
+          "560px"
+        );
+      });
+
+      it("titles the dialog with the given label", () => {
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage }}
+            labels={{ attachFileDialogTitle: "Upload a picture" }}
+          />
+        );
+
+        cy.findByRole("textbox").click();
+        cy.findByLabelText("rich-editor-toolbar-attach-file").click();
+
+        cy.findByText("Upload a picture").should("exist");
+      });
+
+      it("draws the attach button with the given icon", () => {
+        cy.mount(
+          <>
+            <RiImageAddLine aria-label="expected-icon" />
+            <ProductRichEditor
+              formatting={{ allowAttachFile: true }}
+              fileAttacher={{ onFileDropped: toImage }}
+              icons={{ attachFile: { image: RiImageAddLine } }}
+            />
+          </>
+        );
+
+        cy.findByLabelText("expected-icon")
+          .find("path")
+          .invoke("attr", "d")
+          .then((expectedPath) => {
+            cy.findByLabelText("rich-editor-toolbar-attach-file")
+              .find("path")
+              .should("have.attr", "d", expectedPath);
+          });
+      });
+
+      it("calls the drop box onComplete", () => {
+        const onComplete = cy.spy().as("onComplete");
+
+        cy.mount(
+          <ProductRichEditor
+            formatting={{ allowAttachFile: true }}
+            fileAttacher={{ onFileDropped: toImage, onComplete }}
+          />
+        );
+
+        attachFiles([firstImage]);
+
+        cy.get("@onComplete").should("have.been.calledOnce");
+      });
+    });
+
+    context("embedFile", () => {
+      const greeting = new File(["hi"], "greeting.txt", { type: "text/plain" });
+
+      it("reads the file as a data url", () => {
+        cy.wrap(RichEditor.embedFile(greeting)).should(
+          "eq",
+          "data:text/plain;base64,aGk="
+        );
+      });
+
+      it("rejects a file larger than maxBytes", () => {
+        const embedding = RichEditor.embedFile(greeting, { maxBytes: 1 });
+        const reason = embedding.then(
+          () => "",
+          (error: Error) => error.message
+        );
+
+        cy.wrap(reason).should("eq", "greeting.txt is larger than 1 B");
       });
     });
 

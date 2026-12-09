@@ -11,6 +11,11 @@ import React, {
   useState,
 } from "react";
 import {
+  RiAlignCenter,
+  RiAlignJustify,
+  RiAlignLeft,
+  RiAlignRight,
+  RiAttachment2,
   RiBold,
   RiCheckboxLine,
   RiCodeSSlashLine,
@@ -22,6 +27,7 @@ import {
   RiListOrdered,
   RiListUnordered,
   RiPaintFill,
+  RiStrikethrough,
   RiTableLine,
   RiUnderline,
 } from "@remixicon/react";
@@ -35,16 +41,37 @@ import { useTheme } from "./../theme/provider";
 import { CodeEditor, CodeEditorAction, CodeEditorOption } from "./code-editor";
 import { applyClassName } from "./../constants/classname";
 import { createPortal } from "react-dom";
+import { Dialog } from "./dialog";
+import {
+  FileDropBox,
+  FileDropBoxProps,
+  OnCompleteFunctionArgs,
+  OnFileDroppedFunctionArgs,
+} from "./file-drop-box";
 
 export interface RichEditorFormatting {
   allowBold?: boolean;
   allowItalic?: boolean;
   allowUnderline?: boolean;
+  allowStrikethrough?: boolean;
+  allowAligning?: boolean;
   allowOrderedList?: boolean;
   allowUnorderedList?: boolean;
   allowCheckBoxes?: boolean;
   allowHeading?: boolean;
   allowTable?: boolean;
+  allowAttachFile?: boolean;
+  allowImageResizing?: boolean;
+}
+
+export interface RichEditorFileDroppedArgs
+  extends Omit<OnFileDroppedFunctionArgs, "files" | "succeed" | "error"> {
+  file: File;
+}
+
+export interface RichEditorFileAttacher
+  extends Omit<FileDropBoxProps, "onFileDropped"> {
+  onFileDropped: (args: RichEditorFileDroppedArgs) => Promise<string>;
 }
 
 export interface RichEditorProps {
@@ -63,6 +90,17 @@ export interface RichEditorProps {
   tokenRenderers?: RichEditorTokenRenderer;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   formatting?: RichEditorFormatting;
+  fileAttacher?: RichEditorFileAttacher;
+  labels?: RichEditorLabels;
+  icons?: RichEditorIcons;
+}
+
+export interface RichEditorIcons {
+  attachFile?: FigureProps;
+}
+
+export interface RichEditorLabels {
+  attachFileDialogTitle?: string;
 }
 
 export type RichEditorTokenRenderer = Record<string, TokenRenderer>;
@@ -199,6 +237,7 @@ interface RichEditorComponent
   Base: typeof BaseRichEditor;
   cleanupHtml: typeof cleanupHtml;
   cleanSpacing: typeof cleanSpacing;
+  embedFile: typeof embedFile;
 }
 
 export interface RichEditorRef {
@@ -360,6 +399,9 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       tokenRenderers,
       onKeyDown,
       formatting,
+      fileAttacher,
+      labels,
+      icons,
     },
     ref
   ) => {
@@ -367,12 +409,18 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       allowBold = true,
       allowItalic = true,
       allowUnderline = true,
+      allowStrikethrough = true,
+      allowAligning = true,
       allowOrderedList = true,
       allowUnorderedList = true,
       allowCheckBoxes = false,
       allowHeading = true,
       allowTable = true,
+      allowAttachFile = false,
+      allowImageResizing = true,
     } = formatting ?? {};
+
+    const { attachFileDialogTitle = "Attach file" } = labels ?? {};
 
     const {
       languageOptions: _languageOptions = Object.values(RichEditorCodeLanguage),
@@ -586,20 +634,39 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       });
     }
 
-    // Underline is not part of the Markdown specification.
-    // This custom rule preserves or serializes <u> elements because
-    // Turndown does not support underline out of the box.
+    // Store underline as raw <u> HTML since Markdown lacks it and GFM reads ~ as strike.
     if (!allowUnderline) {
       turndownService.addRule("disallowedUnderline", {
         filter: ["u"],
         replacement: (content) => content,
       });
     } else {
-      turndownService.addRule("italic", {
+      turndownService.addRule("underline", {
         filter: ["u"],
-        replacement: (content) => `~${content}~`,
+        replacement: (content) => `<u>${content}</u>`,
       });
     }
+
+    if (!allowStrikethrough) {
+      turndownService.addRule("disallowedStrikethrough", {
+        filter: ["del", "s", "strike"],
+        replacement: (content) => content,
+      });
+    } else {
+      turndownService.addRule("strikethrough", {
+        filter: ["del", "s", "strike"],
+        replacement: (content) => `~~${content}~~`,
+      });
+    }
+
+    if (allowAligning) addAlignedBlockRules(turndownService);
+
+    // Save images in the syntax they came in, so only Markdown images go back to ![]().
+    turndownService.addRule("htmlImage", {
+      filter: (node) =>
+        node.nodeName === "IMG" && !node.hasAttribute(MARKDOWN_IMAGE_FLAG),
+      replacement: (_content, node) => (node as HTMLElement).outerHTML,
+    });
 
     CodeEditor.addFencedCodeMarkedExtension();
 
@@ -608,8 +675,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     let prevWalkToken: any = null;
 
     marked.use({
-      // GFM provides table parsing. Strikethrough stays disabled below so the
-      // editor's single-tilde underline syntax remains unambiguous.
+      // Enable GFM for table parsing and strikethrough.
       gfm: true,
       breaks: true,
       // Disable the built-in strong/em/list renderers when the
@@ -625,8 +691,14 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
           if (!allowItalic) return this.parser.parseInline(token.tokens);
           return false;
         },
+        image(token) {
+          const html = marked.Renderer.prototype.image.call(this, token);
+
+          return html.replace(/^<img /, `<img ${MARKDOWN_IMAGE_FLAG} `);
+        },
         del(token) {
-          return this.parser.parseInline(token.tokens);
+          if (!allowStrikethrough) return this.parser.parseInline(token.tokens);
+          return false;
         },
         list(token) {
           if (
@@ -645,6 +717,9 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       // Track previous token so we can detect
       // blank lines that appear immediately after headings.
       walkTokens(token) {
+        // Drop GFM task lists, since the editor renders its own checkbox from the [ ] text.
+        if (token.type === "list_item") token.task = false;
+
         if (
           token.type === "space" &&
           token.raw.length >= 2 &&
@@ -660,38 +735,6 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         prevWalkToken = token;
       },
       extensions: [
-        {
-          /**
-           * Custom underline tokenizer.
-           * Markdown has no native underline syntax, so this editor
-           * claims `~text~` as its own inline convention. GFM's
-           * `~~strikethrough~~` token is rendered as plain text below, so
-           * single tildes remain unambiguous.
-           *
-           * When underline is disallowed, the tildes are dropped and the
-           * inner content renders as plain inline text instead of <u>,
-           * matching how disallowed bold/italic fall back to plain text.
-           */
-          name: "underline",
-          level: "inline",
-          start(src) {
-            return src.indexOf("~");
-          },
-          tokenizer(src) {
-            const match = src.match(/^~((?:(?!~).)+?)~/);
-            if (match) {
-              return {
-                type: "underline",
-                raw: match[0],
-                tokens: this.lexer.inlineTokens(match[1]),
-              };
-            }
-          },
-          renderer(token) {
-            if (!allowUnderline) return this.parser.parseInline(token.tokens);
-            return `<u>${this.parser.parseInline(token.tokens)}</u>`;
-          },
-        },
         {
           /**
            * Custom heading tokenizer.
@@ -865,69 +908,117 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const savedSelection = useRef<Range | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
     const tableMenuRef = useRef<HTMLDivElement | null>(null);
+    const headingMenuRef = useRef<HTMLDivElement | null>(null);
     const cellColorMenuRef = useRef<HTMLDivElement | null>(null);
     const activeTableCellRef = useRef<HTMLTableCellElement | null>(null);
+
+    // Unwrap disallowed tags kept as raw HTML, since they skip the marked renderers.
+    const removeDisallowedFormatting = (root: HTMLElement) => {
+      if (!allowBold) unwrapElements(root, "b, strong");
+      if (!allowItalic) unwrapElements(root, "i, em");
+      if (!allowUnderline) unwrapElements(root, "u");
+      if (!allowStrikethrough) unwrapElements(root, "del, s, strike");
+      if (!allowAligning) clearBlockAlignments(root);
+    };
 
     const handleEditorChange = () => {
       CodeEditor.serializeAndEmit(editorRef, turndownService, onChange);
     };
 
+    const insertMarkdownContent = async (content: string) => {
+      if (!editorRef.current) return;
+
+      if (document.activeElement !== editorRef.current) {
+        editorRef.current.focus();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      let sel = window.getSelection();
+      let range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+      if (!range) return;
+
+      let html = await marked.parse(content);
+
+      html = splitBrIntoParagraphs(html);
+
+      const temp = document.createElement("p");
+      temp.innerHTML = html;
+      removeDisallowedFormatting(temp);
+
+      const caret = range.startContainer;
+      const caretElement =
+        caret instanceof Element ? caret : caret.parentElement;
+      if (caretElement?.closest(TEXT_BLOCK_SELECTOR)) unwrapLoneParagraph(temp);
+
+      const nodes = Array.from(temp.childNodes);
+
+      nodes.forEach((node) => {
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+      });
+
+      if (nodes.length > 0) {
+        const lastNode = nodes[nodes.length - 1];
+
+        range.setStartAfter(lastNode);
+        range.collapse(true);
+      }
+
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+
+      if (editorRef.current) {
+        applyDefaultTableStyles(editorRef.current);
+      }
+
+      handleFilteringCheckbox();
+
+      CodeEditor.hydrateFencedCodeEditors(
+        editorRef,
+        onChange,
+        turndownServiceRef,
+        mode === "view-only",
+        OPTIONS_LANGUAGES,
+        codeEditorActions,
+        true
+      );
+
+      handleEditorChange();
+    };
+
+    // Restores the caret saved before the attach dialog opened, falling back to the end.
+    // Edge newlines in the content start it on a new line, or move the caret below it.
+    const insertAtSavedSelection = async (content: string) => {
+      const editor = editorRef.current;
+      const selection = window.getSelection();
+      if (!editor || !selection) return;
+
+      editor.focus();
+
+      const saved = savedSelection.current;
+      const range = document.createRange();
+      if (saved && editor.contains(saved.startContainer)) {
+        range.setStart(saved.startContainer, saved.startOffset);
+      } else {
+        range.selectNodeContents(editor.lastElementChild ?? editor);
+        range.collapse(false);
+      }
+
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      const markdown = content.replace(/^\n+|\n+$/g, "");
+
+      if (content.startsWith("\n")) startLineAtCaret(editor);
+      await insertMarkdownContent(markdown);
+      if (content.endsWith("\n")) breakLineAtCaret(editor);
+
+      savedSelection.current = selection.getRangeAt(0).cloneRange();
+    };
+
     useImperativeHandle(ref, () => ({
-      insertMarkdownContent: async (content: string) => {
-        if (!editorRef.current) return;
-
-        if (document.activeElement !== editorRef.current) {
-          editorRef.current.focus();
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
-
-        let sel = window.getSelection();
-        let range = sel?.rangeCount ? sel.getRangeAt(0) : null;
-        if (!range) return;
-
-        let html = await marked.parse(content);
-
-        html = splitBrIntoParagraphs(html);
-
-        const temp = document.createElement("p");
-        temp.innerHTML = html;
-
-        const nodes = Array.from(temp.childNodes);
-
-        nodes.forEach((node) => {
-          range.insertNode(node);
-          range.setStartAfter(node);
-          range.collapse(true);
-        });
-
-        if (nodes.length > 0) {
-          const lastNode = nodes[nodes.length - 1];
-
-          range.setStartAfter(lastNode);
-          range.collapse(true);
-        }
-
-        sel?.removeAllRanges();
-        sel?.addRange(range);
-
-        if (editorRef.current) {
-          applyDefaultTableStyles(editorRef.current);
-        }
-
-        handleFilteringCheckbox();
-
-        CodeEditor.hydrateFencedCodeEditors(
-          editorRef,
-          onChange,
-          turndownServiceRef,
-          mode === "view-only",
-          OPTIONS_LANGUAGES,
-          codeEditorActions,
-          true
-        );
-
-        handleEditorChange();
-      },
+      insertMarkdownContent,
       insertPlainText: async (data: string) => {
         if (!editorRef.current) return;
 
@@ -975,6 +1066,44 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
     const [isOpen, setIsOpen] = useState(false);
     const [isTableMenuOpen, setIsTableMenuOpen] = useState(false);
+    const [isAttachDialogOpen, setIsAttachDialogOpen] = useState(false);
+    const [resizingImage, setResizingImage] = useState<HTMLImageElement | null>(
+      null
+    );
+    const canResizeImages = allowImageResizing && mode !== "view-only";
+
+    // Deselects the resized image once the user presses anywhere else.
+    useEffect(() => {
+      if (!resizingImage) return;
+
+      const deselect = (event: PointerEvent) => {
+        const target = event.target as Element;
+        const isOnHandle = !!target.closest?.("[data-image-handle]");
+
+        if (target !== resizingImage && !isOnHandle) setResizingImage(null);
+      };
+
+      document.addEventListener("pointerdown", deselect);
+
+      return () => document.removeEventListener("pointerdown", deselect);
+    }, [resizingImage]);
+
+    const handleEditorClick = (event: React.MouseEvent<HTMLDivElement>) => {
+      const target = event.target;
+      const isImage = target instanceof HTMLImageElement;
+
+      setResizingImage(canResizeImages && isImage ? target : null);
+    };
+
+    const getImageMaxWidth = (): number => {
+      const editor = editorRef.current;
+      if (!editor) return Infinity;
+
+      const { paddingLeft, paddingRight } = getComputedStyle(editor);
+      const padding = parseFloat(paddingLeft) + parseFloat(paddingRight);
+
+      return editor.clientWidth - padding;
+    };
     const [tableGridSize, setTableGridSize] = useState({
       rows: 0,
       columns: 0,
@@ -987,10 +1116,15 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const [customCellColor, setCustomCellColor] = useState("#ffffff");
     const [customTableColors, setCustomTableColors] = useState<string[]>([]);
 
+    const [caretAlignment, setCaretAlignment] = useState<TextAlignment>(
+      TextAlignment.Left
+    );
+
     const [formatStates, setFormatStates] = useState({
       bold: false,
       italic: false,
       underline: false,
+      strikethrough: false,
     });
 
     const updateFormatStates = () => {
@@ -1003,7 +1137,12 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
       if (!node || !editorRef.current.contains(node)) {
         setIsInTableCell(false);
-        setFormatStates({ bold: false, italic: false, underline: false });
+        setFormatStates({
+          bold: false,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+        });
         return;
       }
 
@@ -1018,15 +1157,23 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         activeTableCellRef.current = cell;
       }
 
+      const block = element?.closest<HTMLElement>(ALIGNABLE_BLOCK_SELECTOR);
+      const alignment = block
+        ? toTextAlignment(getComputedStyle(block).textAlign)
+        : TextAlignment.Left;
+      setCaretAlignment(alignment);
+
       try {
         const bold = document.queryCommandState("bold");
         const italic = document.queryCommandState("italic");
         const underline = document.queryCommandState("underline");
+        const strikethrough = document.queryCommandState("strikeThrough");
 
         setFormatStates({
           bold,
           italic,
           underline,
+          strikethrough,
         });
       } catch (error) {
         console.warn("Error checking command state:", error);
@@ -1085,6 +1232,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         html = splitBrIntoParagraphs(html);
 
         editorRef.current.innerHTML = String(html);
+        removeDisallowedFormatting(editorRef.current);
         const tableStylesChanged = applyDefaultTableStyles(editorRef.current);
         document.execCommand("defaultParagraphSeparator", false, "p");
 
@@ -1386,6 +1534,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         | "bold"
         | "italic"
         | "underline"
+        | "strikeThrough"
         | "insertOrderedList"
         | "insertUnorderedList"
         | "checkbox"
@@ -1396,6 +1545,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       if (command === "bold" && !allowBold) return;
       if (command === "italic" && !allowItalic) return;
       if (command === "underline" && !allowUnderline) return;
+      if (command === "strikeThrough" && !allowStrikethrough) return;
       if (command === "insertOrderedList" && !allowOrderedList) return;
       if (command === "insertUnorderedList" && !allowUnorderedList) return;
       if (command === "checkbox" && !allowCheckBoxes) return;
@@ -1448,7 +1598,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         return;
       }
 
-      if (command === "underline") {
+      if (command === "underline" || command === "strikeThrough") {
         if (sel && sel.rangeCount && sel.isCollapsed) {
           applyInlineStyleToWord(command);
         } else {
@@ -1460,6 +1610,49 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       }
 
       document.execCommand(command);
+      handleEditorChange();
+    };
+
+    const openAttachDialog = () => {
+      const selection = window.getSelection();
+      if (selection?.rangeCount) {
+        savedSelection.current = selection.getRangeAt(0).cloneRange();
+      }
+
+      setIsAttachDialogOpen(true);
+    };
+
+    // Inserts what the consumer resolves for each file, and reports a rejection as a failure.
+    const handleFileDropped = async (args: OnFileDroppedFunctionArgs) => {
+      const { files, succeed, error, ...rest } = args;
+
+      for (const file of files) {
+        try {
+          const content = await fileAttacher.onFileDropped({ ...rest, file });
+
+          await insertAtSavedSelection(content);
+          succeed(file);
+        } catch (reason) {
+          const message =
+            reason instanceof Error ? reason.message : String(reason);
+
+          error(file, message);
+        }
+      }
+    };
+
+    const handleAttachComplete = (args: OnCompleteFunctionArgs) => {
+      if (!args.failedFiles?.length) setIsAttachDialogOpen(false);
+
+      fileAttacher.onComplete?.(args);
+    };
+
+    const handleAlign = (option: AlignmentOption) => {
+      if (!editorRef.current || !allowAligning) return;
+
+      editorRef.current.focus();
+      document.execCommand(option.command);
+      updateFormatStates();
       handleEditorChange();
     };
 
@@ -1849,23 +2042,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
           const host = currentP ?? (container.parentElement as HTMLElement);
 
-          const newP = document.createElement("p");
-          host.insertAdjacentElement("afterend", newP);
-
-          // Split at the caret: content after it moves into the new paragraph,
-          // like the plain text branch, instead of staying behind.
-          const afterRange = document.createRange();
-          afterRange.setStart(range.startContainer, range.startOffset);
-          afterRange.setEnd(host, host.childNodes.length);
-          const afterFragment = afterRange.extractContents();
-
-          const tempDiv = document.createElement("div");
-          tempDiv.appendChild(afterFragment);
-          newP.innerHTML = tempDiv.innerHTML || "<br>";
-
-          if (!host.textContent?.trim() && !host.querySelector("input")) {
-            host.innerHTML = "<br>";
-          }
+          const newP = splitBlockAtCaret(host, range);
 
           const sel = window.getSelection();
           const newRange = document.createRange();
@@ -1880,49 +2057,14 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
 
           const range = sel.getRangeAt(0);
 
-          // Find the current block-level parent (p or root)
-          let currentBlock: HTMLElement | null = null;
-          let node: Node = range.startContainer;
-
-          while (node && node !== editorRef.current) {
-            if (
-              node.nodeType === Node.ELEMENT_NODE &&
-              (node as HTMLElement).tagName === "P"
-            ) {
-              currentBlock = node as HTMLElement;
-              break;
-            }
-            node = node.parentNode!;
-          }
-
-          const newP = document.createElement("p");
-          newP.innerHTML = "<br>";
+          const currentBlock = findCaretParagraph(range, editorRef.current);
+          let newP: HTMLElement;
 
           if (currentBlock) {
-            // Split the current <p> at the caret position
-            const afterRange = document.createRange();
-            afterRange.setStart(range.startContainer, range.startOffset);
-            afterRange.setEndAfter(currentBlock.lastChild!);
-            const afterFragment = afterRange.extractContents();
-
-            // If the extracted fragment has real content, put it in the new <p>
-            const tempDiv = document.createElement("div");
-            tempDiv.appendChild(afterFragment);
-            const extractedText = tempDiv.textContent || "";
-            if (extractedText.trim()) {
-              newP.innerHTML = tempDiv.innerHTML;
-            }
-
-            // If current block is now empty, ensure it has a <br>
-            if (
-              !currentBlock.textContent?.trim() &&
-              !currentBlock.querySelector("input")
-            ) {
-              currentBlock.innerHTML = "<br>";
-            }
-
-            currentBlock.insertAdjacentElement("afterend", newP);
+            newP = splitBlockAtCaret(currentBlock, range);
           } else {
+            newP = document.createElement("p");
+            newP.innerHTML = "<br>";
             range.insertNode(newP);
           }
 
@@ -2523,6 +2665,34 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                   />
                 )}
 
+                {allowStrikethrough && (
+                  <RichEditorToolbarButton
+                    ariaLabel="rich-editor-toolbar-strikethrough"
+                    isActive={formatStates.strikethrough}
+                    icon={{ image: RiStrikethrough }}
+                    onClick={() => handleCommand("strikeThrough")}
+                  />
+                )}
+
+                {allowAttachFile && fileAttacher && (
+                  <RichEditorToolbarButton
+                    ariaLabel="rich-editor-toolbar-attach-file"
+                    icon={{ image: RiAttachment2, ...icons?.attachFile }}
+                    onClick={openAttachDialog}
+                  />
+                )}
+
+                {allowAligning &&
+                  ALIGNMENT_OPTIONS.map((option) => (
+                    <RichEditorToolbarButton
+                      key={option.alignment}
+                      ariaLabel={`rich-editor-toolbar-align-${option.alignment}`}
+                      isActive={caretAlignment === option.alignment}
+                      icon={{ image: option.icon }}
+                      onClick={() => handleAlign(option)}
+                    />
+                  ))}
+
                 {allowOrderedList && (
                   <RichEditorToolbarButton
                     ariaLabel="rich-editor-toolbar-ordered-list"
@@ -2560,7 +2730,10 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     />
 
                     {isTableMenuOpen && (
-                      <MenuWrapper $toolbarPosition={toolbarPosition}>
+                      <AnchoredMenu
+                        anchorRef={tableMenuRef}
+                        toolbarPosition={toolbarPosition}
+                      >
                         <TableGridMenu
                           $theme={richEditorTheme}
                           aria-label="rich-editor-table-grid"
@@ -2627,7 +2800,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                               : "Insert table"}
                           </TableGridLabel>
                         </TableGridMenu>
-                      </MenuWrapper>
+                      </AnchoredMenu>
                     )}
                   </MenuAnchor>
                 )}
@@ -2664,9 +2837,10 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     />
 
                     {isCellColorMenuOpen && (
-                      <MenuWrapper
-                        $alignRight
-                        $toolbarPosition={toolbarPosition}
+                      <AnchoredMenu
+                        anchorRef={cellColorMenuRef}
+                        toolbarPosition={toolbarPosition}
+                        alignRight
                       >
                         <CellColorMenu
                           $theme={richEditorTheme}
@@ -2717,7 +2891,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                             </CellColorGrid>
                           )}
                         </CellColorMenu>
-                      </MenuWrapper>
+                      </AnchoredMenu>
                     )}
                   </MenuAnchor>
                 )}
@@ -2739,7 +2913,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                 )}
 
                 {allowHeading && (
-                  <MenuAnchor>
+                  <MenuAnchor ref={headingMenuRef}>
                     <RichEditorToolbarButton
                       ariaLabel="rich-editor-toolbar-heading-menu"
                       icon={{ image: RiHeading }}
@@ -2757,15 +2931,16 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     />
 
                     {isOpen && (
-                      <MenuWrapper
+                      <AnchoredMenu
                         ref={menuRef}
-                        $toolbarPosition={toolbarPosition}
+                        anchorRef={headingMenuRef}
+                        toolbarPosition={toolbarPosition}
                       >
                         <TipMenu
                           setIsOpen={() => setIsOpen(false)}
                           subMenuList={TIP_MENU_RICH_EDITOR}
                         />
-                      </MenuWrapper>
+                      </AnchoredMenu>
                     )}
                   </MenuAnchor>
                 )}
@@ -2834,11 +3009,44 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                 );
               }
             }}
-            onKeyDown={handleOnKeyDown}
+            onKeyDown={(event) => {
+              setResizingImage(null);
+              handleOnKeyDown(event);
+            }}
+            onClick={handleEditorClick}
           />
         </BaseRichEditor>
 
         {portals}
+
+        {resizingImage && (
+          <ImageResizer
+            image={resizingImage}
+            editor={editorRef.current}
+            maxWidth={getImageMaxWidth()}
+            theme={richEditorTheme}
+            onResized={handleEditorChange}
+          />
+        )}
+
+        {fileAttacher && (
+          <Dialog
+            title={attachFileDialogTitle}
+            styles={{
+              containerStyle: css`
+                width: 560px;
+              `,
+            }}
+            isOpen={isAttachDialogOpen}
+            onVisibilityChange={(isOpen) => setIsAttachDialogOpen(!!isOpen)}
+          >
+            <FileDropBox
+              {...fileAttacher}
+              onFileDropped={handleFileDropped}
+              onComplete={handleAttachComplete}
+            />
+          </Dialog>
+        )}
       </>
     );
   }
@@ -3084,12 +3292,25 @@ const ToolbarLeftPanel = styled.div<{ $style?: CSSProp }>`
   justify-content: flex-start;
   align-items: center;
   gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > * {
+    flex-shrink: 0;
+  }
 
   ${({ $style }) => $style}
 `;
 
 const ToolbarRightPanel = styled.div<{ $style?: CSSProp }>`
   display: flex;
+  flex-shrink: 0;
   flex-direction: row;
   align-items: center;
   gap: 8px;
@@ -3103,23 +3324,231 @@ const MenuAnchor = styled.div`
   align-items: center;
 `;
 
-const MenuWrapper = styled.div<{
-  $alignRight?: boolean;
-  $toolbarPosition?: RichEditorToolbarPosition;
+const IMAGE_HANDLE_CORNERS = [
+  { corner: "top-left", direction: -1 },
+  { corner: "top-right", direction: 1 },
+  { corner: "bottom-left", direction: -1 },
+  { corner: "bottom-right", direction: 1 },
+] as const;
+
+const MIN_IMAGE_WIDTH = 24;
+
+interface ImageResizerProps {
+  image: HTMLImageElement;
+  editor: HTMLElement;
+  maxWidth: number;
+  theme: RichEditorThemeConfig;
+  onResized: () => void;
+}
+
+// Draws corner handles over the image, outside the editable content so they never save.
+function ImageResizer(props: ImageResizerProps) {
+  const { image, editor, maxWidth, theme, onResized } = props;
+  const [frame, setFrame] = useState(() => image.getBoundingClientRect());
+  const [bounds, setBounds] = useState(() => editor.getBoundingClientRect());
+
+  useLayoutEffect(() => {
+    const track = () => {
+      setFrame(image.getBoundingClientRect());
+      setBounds(editor.getBoundingClientRect());
+    };
+
+    track();
+    window.addEventListener("scroll", track, true);
+    window.addEventListener("resize", track);
+
+    return () => {
+      window.removeEventListener("scroll", track, true);
+      window.removeEventListener("resize", track);
+    };
+  }, [image, editor]);
+
+  // Resizes from the horizontal drag only, since the proportions stay locked.
+  const startResize = (event: React.PointerEvent, direction: number) => {
+    event.preventDefault();
+
+    const startX = event.clientX;
+    const start = image.getBoundingClientRect();
+    const ratio = start.height / start.width;
+
+    const resize = (moveEvent: PointerEvent) => {
+      const delta = (moveEvent.clientX - startX) * direction;
+      const clampedWidth = Math.min(
+        Math.max(start.width + delta, MIN_IMAGE_WIDTH),
+        maxWidth
+      );
+      const width = Math.round(clampedWidth);
+
+      setImageSize(image, width, Math.round(width * ratio));
+      setFrame(image.getBoundingClientRect());
+    };
+
+    const finish = () => {
+      window.removeEventListener("pointermove", resize);
+      window.removeEventListener("pointerup", finish);
+      onResized();
+    };
+
+    window.addEventListener("pointermove", resize);
+    window.addEventListener("pointerup", finish);
+  };
+
+  const top = frame.top - bounds.top;
+  const left = frame.left - bounds.left;
+
+  // Clips the overlay to the editor, so parts of a scrolled image never spill outside.
+  return createPortal(
+    <ImageResizerClip
+      style={{
+        top: bounds.top,
+        left: bounds.left,
+        width: bounds.width,
+        height: bounds.height,
+      }}
+    >
+      <ImageOutline
+        $theme={theme}
+        style={{
+          top,
+          left,
+          width: frame.width,
+          height: frame.height,
+        }}
+      />
+      {IMAGE_HANDLE_CORNERS.map(({ corner, direction }) => {
+        const handleTop = corner.startsWith("top") ? top : top + frame.height;
+        const handleLeft = corner.endsWith("left") ? left : left + frame.width;
+
+        return (
+          <ImageHandle
+            key={corner}
+            data-image-handle
+            aria-label={`rich-editor-image-handle-${corner}`}
+            $theme={theme}
+            $corner={corner}
+            style={{ top: handleTop, left: handleLeft }}
+            onPointerDown={(event) => startResize(event, direction)}
+          />
+        );
+      })}
+    </ImageResizerClip>,
+    document.body
+  );
+}
+
+// Writes the size as width and height attributes, so even a Markdown image saves as <img>.
+const setImageSize = (
+  image: HTMLImageElement,
+  width: number,
+  height: number
+) => {
+  image.removeAttribute(MARKDOWN_IMAGE_FLAG);
+  image.style.removeProperty("width");
+  image.style.removeProperty("height");
+  if (!image.getAttribute("style")) image.removeAttribute("style");
+
+  image.setAttribute("width", String(width));
+  image.setAttribute("height", String(height));
+};
+
+const ImageResizerClip = styled.div`
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 40;
+`;
+
+const ImageOutline = styled.div<{ $theme: RichEditorThemeConfig }>`
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid ${({ $theme }) => $theme.textColor};
+`;
+
+const ImageHandle = styled.div<{
+  $theme: RichEditorThemeConfig;
+  $corner: (typeof IMAGE_HANDLE_CORNERS)[number]["corner"];
 }>`
   position: absolute;
-  ${({ $toolbarPosition }) =>
-    $toolbarPosition === "top"
-      ? css`
-          top: 100%;
-          transform: translateY(4px);
-        `
-      : css`
-          bottom: 100%;
-          transform: translateY(-4px);
-        `}
-  left: ${({ $alignRight }) => ($alignRight ? "auto" : "0")};
-  right: ${({ $alignRight }) => ($alignRight ? "0" : "auto")};
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  border: 1px solid ${({ $theme }) => $theme.textColor};
+  background-color: ${({ $theme }) => $theme.backgroundColor};
+  cursor: ${({ $corner }) =>
+    $corner === "top-left" || $corner === "bottom-right"
+      ? "nwse-resize"
+      : "nesw-resize"};
+  touch-action: none;
+`;
+
+interface MenuPlacement {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
+interface AnchoredMenuProps {
+  anchorRef: React.RefObject<HTMLElement | null>;
+  toolbarPosition: RichEditorToolbarPosition;
+  alignRight?: boolean;
+  children: ReactNode;
+}
+
+// Pins a menu to its button with fixed positioning so the scrolling toolbar can't clip it.
+const AnchoredMenu = forwardRef<HTMLDivElement, AnchoredMenuProps>(
+  (props, ref) => {
+    const { anchorRef, toolbarPosition, alignRight, children } = props;
+    const [placement, setPlacement] = useState<MenuPlacement>({});
+
+    useLayoutEffect(() => {
+      const place = () => {
+        const anchor = anchorRef.current;
+        if (!anchor) return;
+
+        const rect = anchor.getBoundingClientRect();
+        const viewport = document.documentElement;
+        const vertical =
+          toolbarPosition === "top"
+            ? { top: rect.bottom }
+            : { bottom: viewport.clientHeight - rect.top };
+        const horizontal = alignRight
+          ? { right: viewport.clientWidth - rect.right }
+          : { left: rect.left };
+
+        setPlacement({ ...vertical, ...horizontal });
+      };
+
+      place();
+      window.addEventListener("scroll", place, true);
+      window.addEventListener("resize", place);
+
+      return () => {
+        window.removeEventListener("scroll", place, true);
+        window.removeEventListener("resize", place);
+      };
+    }, [anchorRef, toolbarPosition, alignRight]);
+
+    return (
+      <MenuWrapper
+        ref={ref}
+        $toolbarPosition={toolbarPosition}
+        style={placement}
+      >
+        {children}
+      </MenuWrapper>
+    );
+  }
+);
+
+const MenuWrapper = styled.div<{
+  $toolbarPosition?: RichEditorToolbarPosition;
+}>`
+  position: fixed;
+  transform: translateY(
+    ${({ $toolbarPosition }) => ($toolbarPosition === "top" ? "4px" : "-4px")}
+  );
   min-width: max-content;
   z-index: 40;
 `;
@@ -3515,6 +3944,292 @@ const addHtmlTableRule = (service: TurndownService) => {
   });
 };
 
+const MARKDOWN_IMAGE_FLAG = "data-markdown-image";
+
+export interface EmbedFileOptions {
+  maxBytes?: number;
+}
+
+const DEFAULT_EMBED_MAX_BYTES = 1024 * 1024;
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB"];
+
+const formatByteSize = (bytes: number): string => {
+  const exponent = Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024));
+  const unitIndex = Math.min(exponent, BYTE_UNITS.length - 1);
+  const size = Number((bytes / 1024 ** unitIndex).toFixed(1));
+
+  return `${size} ${BYTE_UNITS[unitIndex]}`;
+};
+
+// Reads a file as a data URL for embedding, rejecting files over the size cap.
+const embedFile = (
+  file: File,
+  options: EmbedFileOptions = {}
+): Promise<string> => {
+  const { maxBytes = DEFAULT_EMBED_MAX_BYTES } = options;
+
+  if (file.size > maxBytes) {
+    const limit = formatByteSize(maxBytes);
+
+    return Promise.reject(new Error(`${file.name} is larger than ${limit}`));
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+};
+
+const TextAlignment = {
+  Left: "left",
+  Center: "center",
+  Right: "right",
+  Justify: "justify",
+} as const;
+
+type TextAlignment = (typeof TextAlignment)[keyof typeof TextAlignment];
+
+interface AlignmentOption {
+  alignment: TextAlignment;
+  command: "justifyLeft" | "justifyCenter" | "justifyRight" | "justifyFull";
+  icon: typeof RiAlignLeft;
+}
+
+const ALIGNMENT_OPTIONS: AlignmentOption[] = [
+  {
+    alignment: TextAlignment.Left,
+    command: "justifyLeft",
+    icon: RiAlignLeft,
+  },
+  {
+    alignment: TextAlignment.Center,
+    command: "justifyCenter",
+    icon: RiAlignCenter,
+  },
+  {
+    alignment: TextAlignment.Right,
+    command: "justifyRight",
+    icon: RiAlignRight,
+  },
+  {
+    alignment: TextAlignment.Justify,
+    command: "justifyFull",
+    icon: RiAlignJustify,
+  },
+];
+
+const ALIGNABLE_BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, li";
+
+// Maps a CSS text-align value to the toolbar alignment, treating start and end as LTR.
+const toTextAlignment = (value: string): TextAlignment => {
+  if (value === "center") return TextAlignment.Center;
+  if (value === "right" || value === "end") return TextAlignment.Right;
+  if (value === "justify") return TextAlignment.Justify;
+
+  return TextAlignment.Left;
+};
+
+// Reads the alignment from inline style, or from the align attribute some browsers write.
+const getBlockAlignment = (block: HTMLElement): TextAlignment => {
+  const value = block.style.textAlign || block.getAttribute("align") || "";
+
+  return toTextAlignment(value);
+};
+
+const isAlignedBlock = (node: Node): boolean => {
+  return (
+    node instanceof HTMLElement &&
+    getBlockAlignment(node) !== TextAlignment.Left
+  );
+};
+
+// Maps browser formatting tags to the ones the Markdown path renders.
+const MARKDOWN_EQUIVALENT_TAGS: Record<string, string> = {
+  b: "strong",
+  i: "em",
+  "s, strike": "del",
+};
+
+const renameElement = (element: Element, tagName: string) => {
+  const renamed = document.createElement(tagName);
+
+  renamed.replaceChildren(...Array.from(element.childNodes));
+  element.replaceWith(renamed);
+};
+
+// Rewrites every block alignment as a lone inline text-align so saved HTML stays uniform.
+const toAlignedHtml = (root: HTMLElement): string => {
+  const clone = root.cloneNode(true) as HTMLElement;
+  const blocks = [clone, ...clone.querySelectorAll<HTMLElement>("*")];
+
+  blocks.filter(isAlignedBlock).forEach((block) => {
+    const alignment = getBlockAlignment(block);
+
+    block.removeAttribute("align");
+    block.removeAttribute("style");
+    block.style.textAlign = alignment;
+  });
+
+  Object.entries(MARKDOWN_EQUIVALENT_TAGS).forEach(([selector, tagName]) => {
+    clone.querySelectorAll(selector).forEach((element) => {
+      renameElement(element, tagName);
+    });
+  });
+
+  return clone.outerHTML;
+};
+
+// Saves aligned blocks as raw HTML like tables, since Markdown cannot express alignment.
+const addAlignedBlockRules = (service: TurndownService) => {
+  service.addRule("alignedBlock", {
+    filter: (node) => {
+      const isTopLevel = !node.closest("li, td, th");
+
+      return (
+        node.matches("p, h1, h2, h3, h4, h5, h6") &&
+        isTopLevel &&
+        isAlignedBlock(node)
+      );
+    },
+    replacement: (_content, node) =>
+      `\n\n${toAlignedHtml(node as HTMLElement)}\n\n`,
+  });
+
+  service.addRule("alignedList", {
+    filter: (node) => {
+      const isTopLevel = !node.parentElement?.closest("ul, ol");
+      const items = Array.from((node as HTMLElement).querySelectorAll("li"));
+
+      return node.matches("ul, ol") && isTopLevel && items.some(isAlignedBlock);
+    },
+    replacement: (_content, node) =>
+      `\n\n${toAlignedHtml(node as HTMLElement)}\n\n`,
+  });
+};
+
+const clearBlockAlignments = (root: HTMLElement) => {
+  root
+    .querySelectorAll<HTMLElement>(ALIGNABLE_BLOCK_SELECTOR)
+    .forEach((block) => {
+      block.removeAttribute("align");
+      block.style.removeProperty("text-align");
+      if (!block.getAttribute("style")) block.removeAttribute("style");
+    });
+};
+
+const TEXT_BLOCK_SELECTOR = "p, li, h1, h2, h3, h4, h5, h6, td, th";
+
+// Unwraps the paragraph marked puts around inline Markdown, so it joins the caret's block.
+const unwrapLoneParagraph = (root: HTMLElement) => {
+  const [paragraph] = Array.from(root.children);
+  const isLoneParagraph =
+    root.children.length === 1 &&
+    paragraph.tagName === "P" &&
+    root.textContent?.trim() === paragraph.textContent?.trim();
+
+  if (isLoneParagraph)
+    root.replaceChildren(...Array.from(paragraph.childNodes));
+};
+
+// Finds the paragraph holding the caret inside the editor, if any.
+const findCaretParagraph = (
+  range: Range,
+  editor: HTMLElement
+): HTMLElement | null => {
+  const caret = range.startContainer;
+  const caretElement = caret instanceof Element ? caret : caret.parentElement;
+  const paragraph = caretElement?.closest<HTMLElement>("p");
+
+  return paragraph && editor.contains(paragraph) ? paragraph : null;
+};
+
+const BLOCK_STYLING_ATTRIBUTES = ["style", "align"] as const;
+
+// Copies the block's inline styling, such as its alignment, so the next line continues it.
+const copyBlockStyling = (from: HTMLElement, to: HTMLElement) => {
+  for (const attribute of BLOCK_STYLING_ATTRIBUTES) {
+    const value = from.getAttribute(attribute);
+    if (value !== null) to.setAttribute(attribute, value);
+  }
+};
+
+// Moves everything after the caret into a new paragraph, and returns it.
+const splitBlockAtCaret = (block: HTMLElement, range: Range): HTMLElement => {
+  const afterRange = document.createRange();
+  afterRange.setStart(range.startContainer, range.startOffset);
+  afterRange.setEnd(block, block.childNodes.length);
+
+  const remainder = document.createElement("div");
+  remainder.appendChild(afterRange.extractContents());
+
+  const newBlock = document.createElement("p");
+  newBlock.innerHTML = hasBlockContent(remainder)
+    ? remainder.innerHTML
+    : "<br>";
+  copyBlockStyling(block, newBlock);
+
+  if (!hasBlockContent(block)) block.innerHTML = "<br>";
+  block.insertAdjacentElement("afterend", newBlock);
+
+  return newBlock;
+};
+
+const placeCaretAt = (node: Node, offset: number) => {
+  const selection = window.getSelection();
+  const range = document.createRange();
+
+  range.setStart(node, offset);
+  range.collapse(true);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+};
+
+// Moves the caret to a fresh line, unless nothing precedes it on its current line.
+const startLineAtCaret = (editor: HTMLElement) => {
+  const range = window.getSelection()?.getRangeAt(0);
+  const paragraph = range && findCaretParagraph(range, editor);
+  if (!paragraph) return;
+
+  const beforeRange = document.createRange();
+  beforeRange.setStart(paragraph, 0);
+  beforeRange.setEnd(range.startContainer, range.startOffset);
+
+  const before = document.createElement("div");
+  before.appendChild(beforeRange.cloneContents());
+  if (!hasBlockContent(before)) return;
+
+  const newBlock = splitBlockAtCaret(paragraph, range);
+  if (!hasBlockContent(newBlock)) newBlock.replaceChildren();
+
+  placeCaretAt(newBlock, 0);
+};
+
+// Breaks the line at the caret and moves the caret to the start of the new line.
+const breakLineAtCaret = (editor: HTMLElement) => {
+  const range = window.getSelection()?.getRangeAt(0);
+  const paragraph = range && findCaretParagraph(range, editor);
+  if (!paragraph) return;
+
+  placeCaretAt(splitBlockAtCaret(paragraph, range), 0);
+};
+
+// Counts images, checkboxes and tokens as content, since they carry no text of their own.
+const hasBlockContent = (block: HTMLElement): boolean => {
+  const hasText = !!block.textContent?.trim();
+
+  return hasText || !!block.querySelector("img, input, [data-token-start]");
+};
+
+const unwrapElements = (root: HTMLElement, selector: string) => {
+  root.querySelectorAll(selector).forEach((element) => {
+    element.replaceWith(...Array.from(element.childNodes));
+  });
+};
+
 const setDefaultStyle = (
   element: HTMLElement,
   property: string,
@@ -3590,6 +4305,29 @@ function syncCheckboxStates(container: HTMLElement) {
 // This ensures ordered and unordered lists are not wrapped with <div> or <p>,
 // since semantically <ul>/<ol> should not be wrapped by those tags.
 // Remove unnecessary <span> with font-size when deleting from a heading line to a paragraph
+// Lists the content that keeps a paragraph intact when cleanup flattens plain text.
+const FORMATTED_PARAGRAPH_SELECTOR = [
+  "ul",
+  "ol",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "b",
+  "i",
+  "u",
+  "s",
+  "del",
+  "strike",
+  "em",
+  "input",
+  "strong",
+  "img",
+  "[data-token-start]",
+].join(", ");
+
 const cleanupHtml = (html: string): string => {
   const container = document.createElement("div");
   container.innerHTML = html;
@@ -3633,12 +4371,8 @@ const cleanupHtml = (html: string): string => {
   });
 
   Array.from(container.querySelectorAll("p")).forEach((p) => {
-    if (
-      p.querySelector(
-        "ul, ol, h1, h2, h3, h4, h5, h6, b, i, u, em, input, strong, [data-token-start]"
-      )
-    )
-      return;
+    if (getBlockAlignment(p) !== TextAlignment.Left) return;
+    if (p.querySelector(FORMATTED_PARAGRAPH_SELECTOR)) return;
 
     const frag = document.createDocumentFragment();
     let buffer = "";
@@ -3701,8 +4435,10 @@ const cleanupHtml = (html: string): string => {
   return container.innerHTML;
 };
 
-// To apply instyle to word bold, italic or underline
-const applyInlineStyleToWord = (style: "bold" | "italic" | "underline") => {
+// Applies an inline style such as bold or strikethrough to the word at the caret.
+const applyInlineStyleToWord = (
+  style: "bold" | "italic" | "underline" | "strikeThrough"
+) => {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) return;
 
@@ -4019,5 +4755,6 @@ RichEditor.translatedCodeLanguage = TranslatedRichEditorCodeLanguage;
 RichEditor.Base = BaseRichEditor;
 RichEditor.cleanupHtml = cleanupHtml;
 RichEditor.cleanSpacing = cleanSpacing;
+RichEditor.embedFile = embedFile;
 
 export { RichEditor };

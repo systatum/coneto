@@ -37,6 +37,7 @@ export interface FileDropBoxProps {
   description?: ReactNode;
   placeholder?: ReactNode;
   accept?: string;
+  multiple?: boolean;
   label?: string;
   onFileDropped?: (props: OnFileDroppedFunctionArgs) => void;
   onComplete?: (props: OnCompleteFunctionArgs) => void;
@@ -71,6 +72,7 @@ function FileDropBox({
   placeholder = "Drag and Drop Your File",
   description,
   accept = "*",
+  multiple = true,
   onFileDropped,
   onComplete,
   label,
@@ -125,7 +127,9 @@ function FileDropBox({
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files) {
-      const files = Array.from(e.dataTransfer.files);
+      const droppedFiles = Array.from(e.dataTransfer.files);
+      // Drops skip the input's multiple attribute, so trim the files here instead.
+      const files = multiple ? droppedFiles : droppedFiles.slice(0, 1);
       handleUploadFile(files);
     }
   };
@@ -215,6 +219,7 @@ function FileDropBox({
       $successStyle={styles?.successStyle}
       $isDragging={isDragging}
       $progress={progress}
+      $disabled={disabled}
       aria-label="file-drop-box-area"
       onClick={() => {
         if (disabled) return;
@@ -309,7 +314,7 @@ function FileDropBox({
           required={required}
           onChange={handleFileChange}
           disabled={disabled}
-          multiple
+          multiple={multiple}
           hidden
         />
       )}
@@ -412,6 +417,7 @@ const ContentWrapper = styled.div<{
 
 const DropArea = styled.div<{
   $isDragging: boolean;
+  $disabled?: boolean;
   $progress: ProgressProps;
   $dragOverStyle?: CSSProp;
   $successStyle?: CSSProp;
@@ -426,6 +432,13 @@ const DropArea = styled.div<{
   justify-content: space-between;
   border-radius: 4px;
   width: 100%;
+
+  ${({ $progress, $disabled }) =>
+    $progress === "idle" &&
+    !$disabled &&
+    css`
+      cursor: pointer;
+    `}
 
   color: ${({ $theme }) => $theme.textColor};
   background-color: ${({ $theme }) => $theme.backgroundColor};

@@ -100,6 +100,11 @@ files) through AJAX and visually track their progress.
       control: "text",
       description: "Accepted file types (e.g., '.jpg,.png')",
     },
+    multiple: {
+      control: "boolean",
+      description:
+        "Allows picking or dropping several files at once. Defaults to true.",
+    },
     onFileDropped: {
       action: "fileDropped",
       description: `Callback triggered when a file is dropped or selected. Receives:

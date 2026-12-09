@@ -59,7 +59,7 @@ describe("RichEditor", () => {
 </ul>
 </p>`;
         cy.findAllByRole("textbox").eq(0).should("contain.html", contentHTML);
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.get("pre")
           .invoke("text")
@@ -93,7 +93,7 @@ describe("RichEditor", () => {
             );
           });
 
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.get("pre")
           .invoke("text")
@@ -165,10 +165,10 @@ describe("RichEditor", () => {
       });
 
       it("should render same value in the editor and <pre> element", () => {
-        cy.findByRole("textbox")
+        cy.findByLabelText("rich-editor-content")
           .should("have.css", "padding", "12px")
           .and("have.css", "user-select", "text");
-        cy.findByRole("textbox").should(
+        cy.findByLabelText("rich-editor-content").should(
           "have.css",
           "caret-color",
           "rgba(0, 0, 0, 0)"
@@ -199,7 +199,9 @@ describe("RichEditor", () => {
         });
         context("when pressing any character", () => {
           it("renders without change value", () => {
-            cy.findByRole("textbox").type("{selectall}{backspace}test 123");
+            cy.findByLabelText("rich-editor-content").type(
+              "{selectall}{backspace}test 123"
+            );
 
             // On this element value same from editor without print
             cy.get("pre")
@@ -245,8 +247,7 @@ describe("RichEditor", () => {
 
         cy.findByRole("textbox").type("{selectall}");
 
-        cy.findAllByRole("button")
-          .eq(0)
+        cy.findByLabelText("rich-editor-toolbar-bold")
           .click()
           .should("have.css", "background-color", "rgb(207, 207, 207)")
           .and(
@@ -265,8 +266,7 @@ describe("RichEditor", () => {
           .type("Hello World{leftarrow}{leftarrow}");
         cy.findByRole("textbox").should("contain.text", "Hello World");
 
-        cy.findAllByRole("button")
-          .eq(0)
+        cy.findByLabelText("rich-editor-toolbar-bold")
           .click()
           .should("have.css", "background-color", "rgb(207, 207, 207)")
           .and(
@@ -274,7 +274,7 @@ describe("RichEditor", () => {
             "box-shadow",
             "rgba(0, 0, 0, 0.2) 0px 0.5px 4px 0px inset, rgb(207, 207, 207) 0px -0.5px 0.5px 0px inset"
           );
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.findByRole("textbox").then(($el) => {
           const sel = $el[0].ownerDocument.getSelection();
@@ -303,8 +303,8 @@ describe("RichEditor", () => {
           .type("Hello World{leftarrow}{leftarrow}");
         cy.findByRole("textbox").should("contain.text", "Hello World");
 
-        cy.findAllByRole("button").eq(0).click();
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("rich-editor-toolbar-bold").click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.findByRole("textbox").then(($el) => {
           const sel = $el[0].ownerDocument.getSelection();
@@ -326,6 +326,42 @@ describe("RichEditor", () => {
     });
   });
 
+  context("when pressing enter at the end of bold text", () => {
+    it("opens a full height line", () => {
+      cy.findByRole("textbox").click().type("Plain{enter}{ctrl}b");
+      cy.findByRole("textbox").type("Bold{enter}");
+
+      cy.findByRole("textbox")
+        .find("p")
+        .then(($paragraphs) => {
+          const plainLine = $paragraphs[0].getBoundingClientRect().height;
+          const newLine = $paragraphs[2].getBoundingClientRect().height;
+
+          expect(newLine).to.eq(plainLine);
+        });
+    });
+  });
+
+  context("when pressing enter in a centered paragraph", () => {
+    beforeEach(() => {
+      cy.findByRole("textbox").click().type("Centered");
+      cy.findByLabelText("rich-editor-toolbar-align-center").click();
+    });
+
+    it("centers the new paragraph", () => {
+      cy.findByRole("textbox").type("{moveToEnd}{enter}Next");
+
+      cy.findByText("Next").should("have.css", "text-align", "center");
+    });
+
+    it("centers both halves of a split paragraph", () => {
+      cy.findByRole("textbox").type("{moveToEnd}{leftArrow}{leftArrow}{enter}");
+
+      cy.findByText("Center").should("have.css", "text-align", "center");
+      cy.findByText("ed").should("have.css", "text-align", "center");
+    });
+  });
+
   context("italic", () => {
     context("when pressed after selecting the whole word", () => {
       it("renders the text in italic", () => {
@@ -334,8 +370,7 @@ describe("RichEditor", () => {
 
         cy.findByRole("textbox").type("{selectall}");
 
-        cy.findAllByRole("button")
-          .eq(1)
+        cy.findByLabelText("rich-editor-toolbar-italic")
           .click()
           .should("have.css", "background-color", "rgb(207, 207, 207)")
           .and(
@@ -354,8 +389,7 @@ describe("RichEditor", () => {
           .type("Hello World{leftarrow}");
         cy.findByRole("textbox").should("contain.text", "Hello World");
 
-        cy.findAllByRole("button")
-          .eq(1)
+        cy.findByLabelText("rich-editor-toolbar-italic")
           .click()
           .should("have.css", "background-color", "rgb(207, 207, 207)")
           .and(
@@ -363,7 +397,7 @@ describe("RichEditor", () => {
             "box-shadow",
             "rgba(0, 0, 0, 0.2) 0px 0.5px 4px 0px inset, rgb(207, 207, 207) 0px -0.5px 0.5px 0px inset"
           );
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.findByRole("textbox").then(($el) => {
           const sel = $el[0].ownerDocument.getSelection();
@@ -392,8 +426,8 @@ describe("RichEditor", () => {
           .type("Hello World{leftarrow}");
         cy.findByRole("textbox").should("contain.text", "Hello World");
 
-        cy.findAllByRole("button").eq(1).click();
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("rich-editor-toolbar-italic").click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.findByRole("textbox").then(($el) => {
           const sel = $el[0].ownerDocument.getSelection();
@@ -421,7 +455,7 @@ describe("RichEditor", () => {
         cy.findByRole("textbox").click().type("Item 1");
         cy.findByRole("textbox").type("{selectall}");
 
-        cy.findAllByRole("button").eq(3).click();
+        cy.findByLabelText("rich-editor-toolbar-ordered-list").click();
         cy.findByRole("textbox").find("ol").should("exist");
       });
     });
@@ -439,7 +473,7 @@ describe("RichEditor", () => {
         );
 
         cy.findByText("Test 2").should("not.exist");
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.get("pre")
           .invoke("text")
@@ -456,7 +490,7 @@ describe("RichEditor", () => {
         cy.findByRole("textbox").click().type("Bullet Point");
         cy.findByRole("textbox").type("{selectall}");
 
-        cy.findAllByRole("button").eq(4).click();
+        cy.findByLabelText("rich-editor-toolbar-unordered-list").click();
         cy.findByRole("textbox").find("ul").should("exist");
       });
     });
@@ -467,7 +501,7 @@ describe("RichEditor", () => {
         it("render text with unordered list and normal text", () => {
           cy.findByRole("textbox").click().type("- Bullet Point{enter}{enter}");
           cy.findByRole("textbox").click().type("Normal Point");
-          cy.findAllByRole("button").eq(7).click();
+          cy.findByLabelText("toolbar-print").click();
 
           cy.get("pre")
             .invoke("text")
@@ -501,13 +535,13 @@ describe("RichEditor", () => {
   context("checkbox", () => {
     context("when given and click with toolbar", () => {
       it("render checked value", () => {
-        cy.findAllByRole("button").eq(5).click();
+        cy.findByLabelText("rich-editor-toolbar-checkbox").click();
         cy.findByRole("textbox").click().type("Task 1 ");
         cy.get("input[type='checkbox']").check().should("be.checked");
       });
 
       it("render unchecked value", () => {
-        cy.findAllByRole("button").eq(5).click();
+        cy.findByLabelText("rich-editor-toolbar-checkbox").click();
         cy.findByRole("textbox").click().type("Task 2 ");
         cy.get("input[type='checkbox']").uncheck().should("not.be.checked");
       });
@@ -516,7 +550,7 @@ describe("RichEditor", () => {
     context("when type [ ]", () => {
       it("render unchecked value", () => {
         cy.findByRole("textbox").click().type("[ ] checkbox value");
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.get("pre")
           .invoke("text")
@@ -530,7 +564,7 @@ describe("RichEditor", () => {
     context("when type [x]", () => {
       it("render checked value", () => {
         cy.findByRole("textbox").click().type("[x] checkbox value checked");
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.get("pre")
           .invoke("text")
@@ -566,7 +600,7 @@ describe("RichEditor", () => {
         cy.findByRole("textbox").click().type("Print content Test");
 
         cy.findByRole("textbox").type("{selectall}");
-        cy.findAllByRole("button").eq(0).click();
+        cy.findByLabelText("rich-editor-toolbar-bold").click();
         cy.findByRole("textbox").type("{moveToEnd}{enter}");
 
         cy.findByRole("textbox").type("The{ctrl}b");
@@ -582,7 +616,7 @@ describe("RichEditor", () => {
           .type("Accuracy is more important than speed.{enter}")
           .type("Stay consistent and avoid looking at the keyboard.");
 
-        cy.findAllByRole("button").eq(7).click();
+        cy.findByLabelText("toolbar-print").click();
 
         cy.get("pre")
           .invoke("text")
@@ -610,10 +644,10 @@ describe("RichEditor", () => {
       context(`when click tip ${data.label}`, () => {
         context(`when typing`, () => {
           it(`should focus and render text with ${data.label}`, () => {
-            cy.findAllByRole("button").eq(6).click();
+            cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
             cy.findByText(data.label).click();
             cy.focused().type(`${data.label} Text`);
-            cy.findAllByRole("button").eq(7).click();
+            cy.findByLabelText("toolbar-print").click();
             cy.get("pre")
               .invoke("text")
               .then((text) => {
@@ -655,9 +689,9 @@ describe("RichEditor", () => {
               sel.addRange(range);
             });
 
-            cy.findAllByRole("button").eq(6).click();
+            cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
             cy.findByText(data.label).click();
-            cy.findAllByRole("button").eq(7).click();
+            cy.findByLabelText("toolbar-print").click();
 
             cy.findByRole("textbox").then(($el) => {
               const sel = $el[0].ownerDocument.getSelection();
@@ -688,9 +722,9 @@ describe("RichEditor", () => {
             cy.findByRole("textbox").type(
               `${data.label} Text{leftarrow}{leftarrow}`
             );
-            cy.findAllByRole("button").eq(6).click();
+            cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
             cy.findByText(data.label).click();
-            cy.findAllByRole("button").eq(7).click();
+            cy.findByLabelText("toolbar-print").click();
 
             cy.findByRole("textbox").then(($el) => {
               const sel = $el[0].ownerDocument.getSelection();
@@ -717,10 +751,10 @@ describe("RichEditor", () => {
               cy.findByRole("textbox")
                 .click()
                 .type(`${data.label} Text{selectall}`);
-              cy.findAllByRole("button").eq(6).click();
+              cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
               cy.findByText(data.label).click();
               cy.findByRole("textbox").click().type("{enter}Paragraph text");
-              cy.findAllByRole("button").eq(7).click();
+              cy.findByLabelText("toolbar-print").click();
 
               cy.get("pre")
                 .invoke("text")
@@ -737,11 +771,11 @@ describe("RichEditor", () => {
         context(`when double click`, () => {
           it(`should not apply ${data.label}`, () => {
             cy.findByRole("textbox").type(`${data.label} Text{selectall}`);
-            cy.findAllByRole("button").eq(6).click();
+            cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
             cy.findByText(data.label).click();
-            cy.findAllByRole("button").eq(6).click();
+            cy.findByLabelText("rich-editor-toolbar-heading-menu").click();
             cy.findByText(data.label).click();
-            cy.findAllByRole("button").eq(7).click();
+            cy.findByLabelText("toolbar-print").click();
 
             cy.get("pre")
               .invoke("text")
@@ -750,6 +784,138 @@ describe("RichEditor", () => {
               });
           });
         });
+      });
+    });
+  });
+
+  context("attach file", () => {
+    beforeEach(() => {
+      cy.visit(getIdContent("input-elements-richeditor--with-file"));
+    });
+
+    const UPLOADER_EXAMPLE = 0;
+    const TOKEN_EXAMPLE = 2;
+
+    const photo = {
+      contents: Cypress.Buffer.from("image"),
+      fileName: "photo.png",
+      mimeType: "image/png",
+    };
+
+    // Attaches the photo at the end of the story example's paragraph.
+    function attachPhoto(example: number) {
+      cy.findAllByLabelText("rich-editor-content").eq(example).as("editor");
+      cy.get("@editor").click();
+      cy.findAllByLabelText("rich-editor-toolbar-attach-file")
+        .eq(example)
+        .click();
+      cy.findByLabelText("file-drop-box-area").selectFile(photo, {
+        action: "drag-drop",
+      });
+      cy.findByLabelText("file-drop-box-area").should("not.exist");
+    }
+
+    // Puts the caret right after "button." in the story's sample sentence.
+    function placeCaretAfterSentence() {
+      cy.get("@editor").then(($editor) => {
+        const editor = $editor[0];
+        const doc = editor.ownerDocument;
+        const text = editor.querySelector("p")!.firstChild as Text;
+        const range = doc.createRange();
+
+        range.setStart(text, text.textContent!.indexOf("button.") + 7);
+        range.collapse(true);
+        doc.getSelection()!.removeAllRanges();
+        doc.getSelection()!.addRange(range);
+      });
+    }
+
+    function savedValue(example: number) {
+      return cy.findAllByLabelText("saved-value").eq(example).invoke("text");
+    }
+
+    // Puts the caret right after the attached image.
+    function placeCaretAfterImage() {
+      cy.get("@editor").then(($editor) => {
+        const image = $editor[0].querySelector("img")!;
+        const doc = image.ownerDocument;
+        const range = doc.createRange();
+
+        range.setStartAfter(image);
+        range.collapse(true);
+        doc.getSelection()!.removeAllRanges();
+        doc.getSelection()!.addRange(range);
+      });
+    }
+
+    context("with an attached image", () => {
+      beforeEach(() => {
+        attachPhoto(UPLOADER_EXAMPLE);
+        cy.get("@editor").find("img").should("exist");
+      });
+
+      it("puts the image on its own line", () => {
+        cy.get("@editor").find("p").eq(0).find("img").should("not.exist");
+        cy.get("@editor").find("p").eq(1).find("img").should("exist");
+      });
+
+      it("opens a blank line above the image when pressing enter after the text", () => {
+        placeCaretAfterSentence();
+        cy.get("@editor").type("{enter}");
+
+        cy.get("@editor").find("p").eq(1).should("have.html", "<br>");
+        cy.get("@editor").find("p").eq(2).find("img").should("exist");
+      });
+
+      it("keeps the image line when pressing enter after the image", () => {
+        placeCaretAfterImage();
+        cy.get("@editor").type("{enter}");
+
+        cy.get("@editor").find("p").eq(1).find("img").should("exist");
+      });
+
+      it("removes only the image when pressing backspace after it", () => {
+        placeCaretAfterImage();
+        cy.get("@editor").type("{backspace}");
+
+        cy.get("@editor").find("img").should("not.exist");
+        cy.get("@editor").should("contain.text", "paperclip button.");
+      });
+
+      it("saves the text typed below the image on its own line", () => {
+        cy.get("@editor").type("Done");
+
+        savedValue(UPLOADER_EXAMPLE).should(
+          "match",
+          /button\.\n<img src="blob:[^"]+" alt="photo\.png" width="240">\nDone$/
+        );
+      });
+    });
+
+    context("with an attached file token", () => {
+      beforeEach(() => {
+        attachPhoto(TOKEN_EXAMPLE);
+        cy.get("@editor").find("[data-token-start]").should("exist");
+      });
+
+      it("saves the text typed after the token", () => {
+        cy.get("@editor").type("{moveToEnd}Done");
+
+        savedValue(TOKEN_EXAMPLE).should(
+          "eq",
+          "Attach a file with the paperclip button.<{file:photo.png}>Done"
+        );
+      });
+
+      it("moves the token to a new line when pressing enter before it", () => {
+        placeCaretAfterSentence();
+        cy.get("@editor").type("{enter}");
+
+        cy.get("@editor")
+          .find("p")
+          .eq(1)
+          .find("[data-token-start]")
+          .should("exist");
       });
     });
   });

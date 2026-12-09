@@ -2,6 +2,7 @@ import {
   RiArrowRightSLine,
   RiDeleteBinLine,
   RiFileCopyLine,
+  RiImageAddLine,
   RiPrinterFill,
 } from "@remixicon/react";
 import { Meta, StoryObj } from "@storybook/react";
@@ -11,7 +12,16 @@ import { generateSentence } from "./../lib/text";
 import { Badge } from "./badge";
 import { Boxbar } from "./boxbar";
 import { Button } from "./button";
-import { RichEditor, RichEditorRef, RichEditorCodeAction } from "./rich-editor";
+import {
+  RichEditor,
+  RichEditorRef,
+  RichEditorCodeAction,
+  RichEditorFileAttacher,
+  RichEditorFileDroppedArgs,
+  RichEditorIcons,
+  RichEditorTokenRenderer,
+} from "./rich-editor";
+import { Title } from "./title";
 import { useTheme } from "./../theme/provider";
 import { TipMenuItemProps } from "./tip-menu";
 
@@ -101,12 +111,16 @@ By default, all formatting options are enabled except checkboxes.
 | ------- | :-----: | ----------- |
 | \`allowBold\` | \`true\` | Enables bold formatting (\`**text**\`). |
 | \`allowItalic\` | \`true\` | Enables italic formatting (\`*text*\`). |
-| \`allowUnderline\` | \`true\` | Enables underline formatting (\`~text~\`). |
+| \`allowUnderline\` | \`true\` | Enables underline formatting (\`<u>text</u>\`). |
+| \`allowStrikethrough\` | \`true\` | Enables strikethrough formatting (\`~text~\` or \`~~text~~\`). |
+| \`allowAligning\` | \`true\` | Enables left, center, right, and justify alignment, saved as HTML blocks with an inline text-align. |
 | \`allowOrderedList\` | \`true\` | Enables ordered lists (\`1. Item\`). |
 | \`allowUnorderedList\` | \`true\` | Enables unordered lists (\`- Item\` or \`* Item\`). |
 | \`allowCheckBoxes\` | \`false\` | Enables Markdown task lists (\`[ ]\` and \`[x]\`). |
 | \`allowHeading\` | \`true\` | Enables Markdown headings (\`#\` through \`######\`). |
 | \`allowTable\` | \`true\` | Enables the grid table picker and HTML table editing with cell styles. |
+| \`allowAttachFile\` | \`false\` | Shows the attach file button when \`fileAttacher\` is given. |
+| \`allowImageResizing\` | \`true\` | Shows corner handles on a clicked image to resize it with locked proportions. A resized image saves as \`<img>\` with \`width\` and \`height\`. |
 
 When a formatting option is disabled:
 
@@ -208,6 +222,9 @@ const x = 1;
 - \`toolbarPosition\` — \`top\` | \`bottom\`
 - \`toolbarRightPanel\` — Custom React node
 - \`autogrow\` — Enable dynamic height
+- \`labels\` — Custom UI text: \`attachFileDialogTitle\` titles the attach file dialog, and defaults to "Attach file".
+- \`icons\` — Custom toolbar icons as Figure props: \`attachFile\` replaces the attach file button's paperclip.
+- \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message. A leading newline starts the content on its own line, and a trailing newline moves the caret to a new line below it, so \`\\n<img src="…">\\n\` puts an image on a line of its own. \`RichEditor.embedFile(file, { maxBytes })\` reads a file as a data URL for embedding, and rejects files over \`maxBytes\`, which defaults to 1 MB.
 - \`height\` — Fixed height
 - \`styles\` — Custom styling overrides
 - \`codeEditor\` — Code editor configuration
@@ -383,6 +400,7 @@ This is unordered list
 
     const TOOLBAR_RIGHT_PANEL_ACTIONS = (
       <RichEditor.ToolbarButton
+        ariaLabel="toolbar-print"
         icon={{ image: RiPrinterFill }}
         onClick={() => {
           setPrintValue(value);
@@ -757,6 +775,109 @@ Reminder: deployment is owned by <{["devops-team"]}>. Ping them if the pipeline 
       </div>
     );
   },
+};
+
+interface FileExampleProps {
+  title: string;
+  fileAttacher: RichEditorFileAttacher;
+  tokenRenderers?: RichEditorTokenRenderer;
+  icons?: RichEditorIcons;
+}
+
+function FileExample(props: FileExampleProps) {
+  const { title, fileAttacher, tokenRenderers, icons } = props;
+  const { currentTheme } = useTheme();
+  const [value, setValue] = useState(
+    "Attach a file with the paperclip button. "
+  );
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+      <Title text={title} />
+      <RichEditor
+        value={value}
+        onChange={setValue}
+        formatting={{ allowAttachFile: true }}
+        fileAttacher={fileAttacher}
+        tokenRenderers={tokenRenderers}
+        icons={icons}
+      />
+      <pre
+        aria-label="saved-value"
+        style={{
+          padding: 16,
+          background: currentTheme?.richEditor?.preBackgroundColor,
+          whiteSpace: "pre-wrap",
+          wordBreak: "break-word",
+        }}
+      >
+        {value}
+      </pre>
+    </div>
+  );
+}
+
+// Fakes a storage server by keeping the file in browser memory behind a blob URL.
+async function uploadToMemory(args: RichEditorFileDroppedArgs) {
+  const { file, setProgressLabel } = args;
+
+  setProgressLabel(`Uploading ${file.name}`);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+
+  const url = URL.createObjectURL(file);
+
+  // Wraps the image in newlines so it sits on its own line, with the caret below it.
+  return `\n<img src="${url}" alt="${file.name}" width="240">\n`;
+}
+
+async function embedImage(args: RichEditorFileDroppedArgs) {
+  const { file } = args;
+  const dataUrl = await RichEditor.embedFile(file, { maxBytes: 512 * 1024 });
+
+  return `\n<img src="${dataUrl}" alt="${file.name}" width="240">\n`;
+}
+
+async function toFileToken(args: RichEditorFileDroppedArgs) {
+  return `<{file:${args.file.name}}>`;
+}
+
+const IMAGE_ICONS: RichEditorIcons = {
+  attachFile: { image: RiImageAddLine },
+};
+
+const FILE_TOKEN_RENDERERS: RichEditorTokenRenderer = {
+  "<{file:": {
+    endToken: "}>",
+    render: (fileName) => <Badge caption={fileName} />,
+  },
+};
+
+export const WithFile: Story = {
+  render: () => (
+    <div style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
+      <FileExample
+        title="Using file uploader"
+        fileAttacher={{
+          accept: "image/*",
+          onFileDropped: uploadToMemory,
+        }}
+        icons={IMAGE_ICONS}
+      />
+      <FileExample
+        title="Embedded"
+        fileAttacher={{
+          accept: "image/*",
+          onFileDropped: embedImage,
+        }}
+        icons={IMAGE_ICONS}
+      />
+      <FileExample
+        title="Render to custom token"
+        fileAttacher={{ onFileDropped: toFileToken }}
+        tokenRenderers={FILE_TOKEN_RENDERERS}
+      />
+    </div>
+  ),
 };
 
 export const ToolbarPositionBottom: Story = {
