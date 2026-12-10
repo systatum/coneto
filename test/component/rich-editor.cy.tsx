@@ -2589,6 +2589,24 @@ describe("RichEditor", () => {
       });
     });
 
+    context("when code blocks follow each other", () => {
+      it("keeps a gap between them", () => {
+        cy.mount(
+          <RichEditor
+            mode="markdown-editor"
+            value={"```python\nimport os\n```\n\n```python\nprint(os)\n```"}
+          />
+        );
+
+        cy.findAllByLabelText("rich-editor-code").should("have.length", 2);
+        cy.get("[data-cm-block-id]").then(($blocks) => {
+          const first = $blocks[0].getBoundingClientRect();
+          const second = $blocks[1].getBoundingClientRect();
+          expect(second.top - first.bottom).to.be.at.least(6);
+        });
+      });
+    });
+
     context("when editing inside a code block", () => {
       function lastMarkdown() {
         return cy.get("@change").its("lastCall.args.0");

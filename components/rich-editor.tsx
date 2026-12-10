@@ -3758,6 +3758,11 @@ const EditorArea = styled.div<{
     padding-bottom: 0.5rem;
   }
 
+  /* adjacent code blocks would otherwise touch */
+  [data-cm-block-id] + [data-cm-block-id] {
+    margin-top: 6px;
+  }
+
   ${({ $mode }) =>
     $mode === "view-only" &&
     css`
