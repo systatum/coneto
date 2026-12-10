@@ -4,6 +4,7 @@ import React, {
   ReactNode,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -924,6 +925,8 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     // -1 until enter picks a match
     const [searchIndex, setSearchIndex] = useState(-1);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    // CSS highlights are named page-wide, so each editor names its own
+    const searchHighlight = `rich-editor-search-${useId().replace(/[^\w-]/g, "")}`;
 
     const openSearch = () => {
       setIsSearchOpen(true);
@@ -960,6 +963,22 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       setSearchMatches(findTextMatches(editorRef.current, searchQuery));
       setSearchIndex(-1);
     }, [isSearchOpen, searchQuery]);
+
+    // painted with CSS highlights, so the content itself never changes
+    useEffect(() => {
+      if (typeof CSS === "undefined" || !CSS.highlights) return;
+      const current = `${searchHighlight}-current`;
+      if (searchMatches.length) {
+        CSS.highlights.set(searchHighlight, new Highlight(...searchMatches));
+      }
+      if (searchMatches[searchIndex]) {
+        CSS.highlights.set(current, new Highlight(searchMatches[searchIndex]));
+      }
+      return () => {
+        CSS.highlights.delete(searchHighlight);
+        CSS.highlights.delete(current);
+      };
+    }, [searchHighlight, searchMatches, searchIndex]);
 
     // a native listener, since code blocks are React roots of their own
     useEffect(() => {
@@ -3078,6 +3097,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
             aria-label="rich-editor-content"
             contentEditable
             $editorStyle={styles?.editorStyle}
+            $searchHighlight={searchHighlight}
             $toolbarPosition={toolbarPosition}
             $mode={mode}
             $height={height}
@@ -3852,7 +3872,18 @@ const EditorArea = styled.div<{
   $autogrow?: boolean;
   $height?: number;
   $theme: RichEditorThemeConfig;
+  $searchHighlight: string;
 }>`
+  /* find matches, then the current one over them */
+  &::highlight(${({ $searchHighlight }) => $searchHighlight}),
+  & ::highlight(${({ $searchHighlight }) => $searchHighlight}) {
+    background-color: rgba(250, 204, 21, 0.4);
+  }
+  &::highlight(${({ $searchHighlight }) => $searchHighlight}-current),
+  & ::highlight(${({ $searchHighlight }) => $searchHighlight}-current) {
+    background-color: rgba(249, 115, 22, 0.6);
+  }
+
   *,
   ::before,
   ::after {
