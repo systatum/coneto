@@ -39,7 +39,13 @@ import styled, { css, CSSProp } from "styled-components";
 import { Figure, FigureProps } from "./figure";
 import { RichEditorThemeConfig } from "./../theme";
 import { useTheme } from "./../theme/provider";
-import { CodeEditor, CodeEditorAction, CodeEditorOption } from "./code-editor";
+import {
+  CodeEditor,
+  CodeEditorAction,
+  CodeEditorOption,
+  CodeSearchMatch,
+} from "./code-editor";
+import type { EditorView } from "@codemirror/view";
 import { applyClassName } from "./../constants/classname";
 import { createPortal } from "react-dom";
 import { Dialog } from "./dialog";
@@ -921,7 +927,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     const isSearchEnabled = search?.enabled === true;
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
-    const [searchMatches, setSearchMatches] = useState<Range[]>([]);
+    const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
     // -1 until enter picks a match
     const [searchIndex, setSearchIndex] = useState(-1);
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -952,27 +958,37 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         ? (searchIndex <= 0 ? count : searchIndex) - 1
         : (searchIndex + 1) % count;
       setSearchIndex(next);
-      searchMatches[next].startContainer.parentElement?.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-      });
+      const match = searchMatches[next];
+      if (match.code) {
+        CodeEditor.scrollToSearchMatch(match.code.view, match.code);
+      } else {
+        match.anchor.startContainer.parentElement?.scrollIntoView({
+          block: "center",
+          inline: "nearest",
+        });
+      }
     };
 
     useEffect(() => {
       if (!isSearchOpen || !editorRef.current) return;
-      setSearchMatches(findTextMatches(editorRef.current, searchQuery));
+      setSearchMatches(findSearchMatches(editorRef.current, searchQuery));
       setSearchIndex(-1);
     }, [isSearchOpen, searchQuery]);
 
-    // painted with CSS highlights, so the content itself never changes
+    // text painted with CSS highlights, so the content itself never changes
     useEffect(() => {
       if (typeof CSS === "undefined" || !CSS.highlights) return;
       const current = `${searchHighlight}-current`;
-      if (searchMatches.length) {
-        CSS.highlights.set(searchHighlight, new Highlight(...searchMatches));
+      const texts = searchMatches.filter((match) => !match.code);
+      if (texts.length) {
+        CSS.highlights.set(
+          searchHighlight,
+          new Highlight(...texts.map((match) => match.anchor))
+        );
       }
-      if (searchMatches[searchIndex]) {
-        CSS.highlights.set(current, new Highlight(searchMatches[searchIndex]));
+      const shown = searchMatches[searchIndex];
+      if (shown && !shown.code) {
+        CSS.highlights.set(current, new Highlight(shown.anchor));
       }
       return () => {
         CSS.highlights.delete(searchHighlight);
@@ -980,7 +996,29 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       };
     }, [searchHighlight, searchMatches, searchIndex]);
 
-    // a native listener, since code blocks are React roots of their own
+    // code marked by each code block's own editor, which draws only some lines
+    useEffect(() => {
+      const byView = new Map<
+        EditorView,
+        { matches: CodeSearchMatch[]; current: number }
+      >();
+      searchMatches.forEach(({ code }, i) => {
+        if (!code) return;
+        const marks = byView.get(code.view) ?? { matches: [], current: -1 };
+        if (i === searchIndex) marks.current = marks.matches.length;
+        marks.matches.push(code);
+        byView.set(code.view, marks);
+      });
+      byView.forEach(({ matches, current }, view) =>
+        CodeEditor.showSearchMatches(view, matches, current)
+      );
+      return () =>
+        byView.forEach((_, view) => {
+          if (view.dom.isConnected) CodeEditor.showSearchMatches(view, []);
+        });
+    }, [searchMatches, searchIndex]);
+
+    // a native capture listener: code blocks are React roots of their own, and stop their keys
     useEffect(() => {
       const editor = editorRef.current;
       if (!isSearchEnabled || !editor) return;
@@ -990,8 +1028,8 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         event.preventDefault();
         openSearch();
       };
-      editor.addEventListener("keydown", onKeyDown);
-      return () => editor.removeEventListener("keydown", onKeyDown);
+      editor.addEventListener("keydown", onKeyDown, true);
+      return () => editor.removeEventListener("keydown", onKeyDown, true);
     }, [isSearchEnabled]);
     const savedSelection = useRef<Range | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
@@ -4095,6 +4133,35 @@ const ToolbarButton = styled.button<{
 `;
 
 const TEXT_BLOCKS = "p, h1, h2, h3, h4, h5, h6, li";
+
+/** A find match: a text range, or a span of a code block's text placed by its block */
+interface SearchMatch {
+  // the match itself for text, the code block's start for code, to sort them in page order
+  anchor: Range;
+  code?: CodeSearchMatch & { view: EditorView };
+}
+
+/** Finds the query, ignoring case, in the editor's text and its code blocks, in page order */
+function findSearchMatches(root: HTMLElement, query: string): SearchMatch[] {
+  const matches: SearchMatch[] = findTextMatches(root, query).map((range) => ({
+    anchor: range,
+  }));
+  root.querySelectorAll("[data-cm-block-id]").forEach((block) => {
+    const view = CodeEditor.viewOf(block);
+    if (!view) return;
+    const anchor = document.createRange();
+    anchor.setStartBefore(block);
+    anchor.collapse(true);
+    for (const match of CodeEditor.findSearchMatches(view, query)) {
+      matches.push({ anchor, code: { ...match, view } });
+    }
+  });
+  return matches.sort(
+    (a, b) =>
+      a.anchor.compareBoundaryPoints(Range.START_TO_START, b.anchor) ||
+      (a.code?.from ?? 0) - (b.code?.from ?? 0)
+  );
+}
 const SEARCH_BLOCKS = `${TEXT_BLOCKS}, td, th, blockquote`;
 
 /**

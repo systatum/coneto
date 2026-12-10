@@ -585,6 +585,103 @@ describe("RichEditor", () => {
         });
       });
 
+      context("inside code blocks", () => {
+        const value =
+          "An apple\n\n```python\napple = 1\nprint(apple)\n```\n\nLast apple";
+
+        it("counts code matches with the text's, in page order", () => {
+          cy.mount(
+            <RichEditor
+              mode="markdown-editor"
+              value={value}
+              search={{ enabled: true }}
+            />
+          );
+          cy.findAllByLabelText("rich-editor-code").should("have.length", 1);
+          openSearch();
+          cy.findByLabelText("rich-editor-search-input").type("apple");
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "0 / 4"
+          );
+          cy.get(".cm-search-match").should("have.length", 2);
+
+          // the second match is the code's first
+          cy.findByLabelText("rich-editor-search-input").type("{enter}{enter}");
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "2 / 4"
+          );
+          cy.get(".cm-search-match-current")
+            .should("have.length", 1)
+            .and("have.text", "apple")
+            .closest(".cm-line")
+            .should("have.text", "apple = 1");
+
+          cy.findByLabelText("rich-editor-search-input").type("{enter}{enter}");
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "4 / 4"
+          );
+          cy.get(".cm-search-match-current").should("not.exist");
+        });
+
+        it("opens from inside a code block", () => {
+          cy.mount(
+            <RichEditor
+              mode="markdown-editor"
+              value={value}
+              search={{ enabled: true }}
+            />
+          );
+          cy.get(".cm-content").realClick();
+          cy.get(".cm-content").trigger("keydown", { key: "f", ctrlKey: true });
+          cy.findByLabelText("rich-editor-search").should("be.visible");
+        });
+
+        it("clears the code's marks on close", () => {
+          cy.mount(
+            <RichEditor
+              mode="markdown-editor"
+              value={value}
+              search={{ enabled: true }}
+            />
+          );
+          openSearch();
+          cy.findByLabelText("rich-editor-search-input").type("apple{enter}");
+          cy.get(".cm-search-match").should("exist");
+          cy.findByLabelText("rich-editor-search-input").type("{esc}");
+          cy.get(".cm-search-match").should("not.exist");
+        });
+
+        it("scrolls to a match far down a long block", () => {
+          const code = Array.from(
+            { length: 200 },
+            (_, i) => `line_${i} = ${i}`
+          );
+          code[190] = "needle = 190";
+          cy.mount(
+            <RichEditor
+              mode="markdown-editor"
+              height={200}
+              value={"Intro\n\n```python\n" + code.join("\n") + "\n```"}
+              search={{ enabled: true }}
+            />
+          );
+          cy.findAllByLabelText("rich-editor-code").should("have.length", 1);
+          openSearch();
+          cy.findByLabelText("rich-editor-search-input").type("needle{enter}");
+
+          cy.get(".cm-search-match-current").should(($match) => {
+            const match = $match[0].getBoundingClientRect();
+            const editor = Cypress.$(
+              "[aria-label='rich-editor-content']"
+            )[0].getBoundingClientRect();
+            expect(match.top).to.be.within(editor.top, editor.bottom);
+          });
+        });
+      });
+
       it("closes on escape, back in the editor", () => {
         cy.mount(<RichEditor value="abc" search={{ enabled: true }} />);
         openSearch();
