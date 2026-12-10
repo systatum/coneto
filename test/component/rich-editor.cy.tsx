@@ -682,6 +682,82 @@ describe("RichEditor", () => {
         });
       });
 
+      context("while editing with the bar open", () => {
+        it("recounts as the text changes", () => {
+          cy.mount(
+            <RichEditor
+              mode="markdown-editor"
+              value={"an apple"}
+              search={{ enabled: true }}
+            />
+          );
+          openSearch();
+          cy.findByLabelText("rich-editor-search-input").type("apple");
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "0 / 1"
+          );
+
+          cy.findByLabelText("rich-editor-content").type(
+            "{moveToEnd} and an apple"
+          );
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "0 / 2"
+          );
+        });
+
+        it("recounts as a code block changes, marking the new match", () => {
+          cy.mount(
+            <RichEditor
+              mode="markdown-editor"
+              value={"Intro\n\n```python\nx = 1\n```"}
+              search={{ enabled: true }}
+            />
+          );
+          cy.findAllByLabelText("rich-editor-code").should("have.length", 1);
+          openSearch();
+          cy.findByLabelText("rich-editor-search-input").type("apple");
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "0 / 0"
+          );
+
+          cy.get(".cm-line").contains("x = 1").realClick();
+          cy.realPress("End");
+          cy.realType(" + apple");
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "0 / 1"
+          );
+          cy.get(".cm-search-match").should("have.text", "apple");
+        });
+
+        it("keeps the current match when another comes after it", () => {
+          cy.mount(
+            <RichEditor
+              mode="markdown-editor"
+              value={"apple apple apple"}
+              search={{ enabled: true }}
+            />
+          );
+          openSearch();
+          cy.findByLabelText("rich-editor-search-input").type(
+            "apple{enter}{enter}"
+          );
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "2 / 3"
+          );
+
+          cy.findByLabelText("rich-editor-content").type("{moveToEnd} apple");
+          cy.findByLabelText("rich-editor-search-count").should(
+            "have.text",
+            "2 / 4"
+          );
+        });
+      });
+
       it("closes on escape, back in the editor", () => {
         cy.mount(<RichEditor value="abc" search={{ enabled: true }} />);
         openSearch();

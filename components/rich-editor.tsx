@@ -975,6 +975,34 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       setSearchIndex(-1);
     }, [isSearchOpen, searchQuery]);
 
+    // edits while the bar is open recount; marking matches changes the DOM too, so only a text change does
+    useEffect(() => {
+      const editor = editorRef.current;
+      if (!isSearchOpen || !editor) return;
+      let text = searchableText(editor);
+      let frame = 0;
+      const observer = new MutationObserver(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const changed = searchableText(editor);
+          if (changed === text) return;
+          text = changed;
+          const matches = findSearchMatches(editor, searchQuery);
+          setSearchMatches(matches);
+          setSearchIndex((index) => Math.min(index, matches.length - 1));
+        });
+      });
+      observer.observe(editor, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      };
+    }, [isSearchOpen, searchQuery]);
+
     // text painted with CSS highlights, so the content itself never changes
     useEffect(() => {
       if (typeof CSS === "undefined" || !CSS.highlights) return;
@@ -4139,6 +4167,24 @@ interface SearchMatch {
   // the match itself for text, the code block's start for code, to sort them in page order
   anchor: Range;
   code?: CodeSearchMatch & { view: EditorView };
+}
+
+/** Returns all the text find looks through: the editor's outside code blocks, then each block's whole code */
+function searchableText(root: HTMLElement): string {
+  const parts: string[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.parentElement?.closest("[data-cm-block-id]")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    parts.push((node as Text).data);
+  }
+  root.querySelectorAll("[data-cm-block-id]").forEach((block) => {
+    parts.push(CodeEditor.viewOf(block)?.state.doc.toString() ?? "");
+  });
+  return parts.join("\u0000");
 }
 
 /** Finds the query, ignoring case, in the editor's text and its code blocks, in page order */
