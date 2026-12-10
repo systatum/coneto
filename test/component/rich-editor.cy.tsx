@@ -347,6 +347,76 @@ describe("RichEditor", () => {
     });
   });
 
+  context("deleting a selection across blocks", () => {
+    // selects from `from` (a block and text offset) back to the start of "Sometext"
+    function selectBackFrom(fromSelector: string, fromOffset: number) {
+      cy.findByLabelText("rich-editor-content").realClick();
+      cy.window().then((win) => {
+        const doc = win.document;
+        const heading = doc.querySelector(fromSelector)!.firstChild!;
+        const paragraph = [...doc.querySelectorAll("p")].find(
+          (p) => p.textContent === "Sometext"
+        )!.firstChild!;
+        win.getSelection()!.setBaseAndExtent(paragraph, 0, heading, fromOffset);
+      });
+    }
+
+    function mountHeadingAndText() {
+      cy.mount(
+        <RichEditor
+          mode={RichEditorMode.MarkdownEditor}
+          value={"### ABC\n\nSometext"}
+          onChange={cy.stub().as("change")}
+        />
+      );
+      cy.get("h3").should("have.text", "ABC");
+    }
+
+    ["Backspace", "Delete"].forEach((key) => {
+      context(`when pressing ${key} over a whole heading`, () => {
+        it("removes the heading and keeps the text a paragraph", () => {
+          mountHeadingAndText();
+          selectBackFrom("h3", 0);
+          cy.realPress(key as "Backspace" | "Delete");
+
+          cy.get("h3").should("not.exist");
+          cy.get("p").first().should("have.text", "Sometext");
+          cy.get("@change")
+            .its("lastCall.args.0")
+            .should("match", /^\s*Sometext\s*$/);
+        });
+      });
+    });
+
+    context("when the whole block is a list's only item", () => {
+      it("removes the emptied list too", () => {
+        cy.mount(
+          <RichEditor
+            mode={RichEditorMode.MarkdownEditor}
+            value={"- ABC\n\nSometext"}
+            onChange={cy.stub().as("change")}
+          />
+        );
+        cy.get("li").should("have.text", "ABC");
+        selectBackFrom("li", 0);
+        cy.realPress("Backspace");
+
+        cy.get("ul").should("not.exist");
+        cy.get("p").first().should("have.text", "Sometext");
+      });
+    });
+
+    context("when the selection starts inside the heading", () => {
+      it("joins the rest of the text into the heading", () => {
+        mountHeadingAndText();
+        selectBackFrom("h3", 1);
+        cy.realPress("Backspace");
+
+        cy.get("h3").should("have.text", "ASometext");
+      });
+    });
+  });
+
   context("headings after a paragraph line", () => {
     it("renders single-newline headings as real headings on load", () => {
       cy.mount(
