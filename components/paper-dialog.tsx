@@ -66,6 +66,8 @@ export interface PaperDialogProps {
   closable?: boolean | PaperDialogClosable;
   styles?: PaperDialogStyles;
   onChange?: (state: PaperDialogState, trigger?: PaperDialogTrigger) => void;
+  /** Asked before any close; false, returned or resolved later (eg. after a confirm), keeps it open */
+  onBeforeClose?: (trigger: PaperDialogTrigger) => boolean | Promise<boolean>;
   icons?: PaperDialogIcons;
   id?: string;
   className?: string;
@@ -131,7 +133,8 @@ export interface PaperDialogContentStyles {
 
 export interface PaperDialogRef {
   openDialog: () => void;
-  closeDialog: (props?: PaperDialogCloseOption) => void;
+  /** Resolves whether the dialog closed, since onBeforeClose may keep it open */
+  closeDialog: (props?: PaperDialogCloseOption) => Promise<boolean>;
   minimizeDialog: () => void;
 }
 export interface PaperDialogCloseOption {
@@ -146,6 +149,7 @@ const PaperDialog = forwardRef<PaperDialogRef, PaperDialogProps>(
       children,
       styles,
       onChange,
+      onBeforeClose,
       icons,
       className,
       title,
@@ -485,6 +489,8 @@ const PaperDialog = forwardRef<PaperDialogRef, PaperDialogProps>(
         { withMinimize, withTimeout }: PaperDialogCloseOption = {},
         trigger: PaperDialogTrigger
       ) => {
+        if (onBeforeClose && !(await onBeforeClose(trigger))) return false;
+
         const close = async () =>
           await handleChangeDialog(PaperDialogState.Closed, trigger);
 
@@ -506,8 +512,9 @@ const PaperDialog = forwardRef<PaperDialogRef, PaperDialogProps>(
         } else {
           await close();
         }
+        return true;
       },
-      [mobile, handleChangeDialog, cancelPendingClose]
+      [mobile, handleChangeDialog, cancelPendingClose, onBeforeClose]
     );
 
     useImperativeHandle(ref, () => ({
@@ -542,8 +549,9 @@ const PaperDialog = forwardRef<PaperDialogRef, PaperDialogProps>(
           closeDialog(
             { withMinimize: false, withTimeout: false },
             PaperDialogTrigger.Escape
-          );
-          setShowTitlebar(false);
+          ).then((closed) => {
+            if (closed) setShowTitlebar(false);
+          });
         }
       },
       [dialogState]
@@ -566,11 +574,12 @@ const PaperDialog = forwardRef<PaperDialogRef, PaperDialogProps>(
               onClick={async ({ preventDefault, close }) => {
                 await preventDefault();
                 if (canCloseWithOverlay) {
-                  await setShowTitlebar(false);
-                  await closeDialog(
+                  const closed = await closeDialog(
                     { withMinimize: true, withTimeout: true },
                     PaperDialogTrigger.Overlay
                   );
+                  if (!closed) return;
+                  await setShowTitlebar(false);
                   await close();
                 }
               }}
