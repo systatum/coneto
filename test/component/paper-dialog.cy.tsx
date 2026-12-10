@@ -1073,6 +1073,63 @@ describe("PaperDialog", () => {
     });
   });
 
+  context("onBeforeClose", () => {
+    function openRefusing() {
+      const onChange = cy.stub().as("change");
+      const onBeforeClose = cy.stub().as("beforeClose").returns(false);
+      cy.mount(
+        <ProductPaperDialog onChange={onChange} onBeforeClose={onBeforeClose} />
+      );
+      cy.findAllByRole("button").eq(0).should("exist").click();
+      cy.findByLabelText("paper-dialog-wrapper").should("exist");
+    }
+
+    function expectStillOpen(trigger: string) {
+      cy.get("@beforeClose").should("have.been.calledWith", trigger);
+      cy.get("@change").should("not.have.been.calledWith", "closed");
+      cy.findByLabelText("paper-dialog-wrapper").should("exist");
+    }
+
+    context("when it refuses", () => {
+      it("stays open on the close button", () => {
+        openRefusing();
+        cy.findByLabelText("paper-dialog-toggle-close").click();
+        expectStillOpen("control");
+      });
+
+      it("stays open on the overlay", () => {
+        openRefusing();
+        cy.findByLabelText("overlay-blocker").click("topLeft");
+        expectStillOpen("overlay");
+        cy.findByLabelText("overlay-blocker").should("exist");
+      });
+
+      it("stays open on escape", () => {
+        openRefusing();
+        cy.get("body").type("{esc}");
+        expectStillOpen("escape");
+      });
+    });
+
+    context("when it allows, even later", () => {
+      it("closes", () => {
+        cy.mount(
+          <ProductPaperDialog
+            onChange={cy.stub().as("change")}
+            onBeforeClose={() =>
+              new Promise((resolve) => setTimeout(() => resolve(true), 100))
+            }
+          />
+        );
+        cy.findAllByRole("button").eq(0).should("exist").click();
+        cy.findByLabelText("paper-dialog-toggle-close").click();
+
+        cy.get("@change").should("have.been.calledWith", "closed");
+        cy.findByLabelText("paper-dialog-wrapper").should("not.exist");
+      });
+    });
+  });
+
   context("closable", () => {
     context("when given true", () => {
       context("when pressing escape", () => {
