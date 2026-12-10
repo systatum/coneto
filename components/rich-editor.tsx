@@ -2253,6 +2253,20 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         }
       }
 
+      if (e.key === "Backspace" || e.key === "Delete") {
+        const sel = window.getSelection();
+        const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+        if (
+          range &&
+          editorRef.current &&
+          deleteFromBlockStart(range, editorRef.current)
+        ) {
+          e.preventDefault();
+          handleEditorChange();
+          return;
+        }
+      }
+
       if (e.key === "Backspace") {
         const sel = window.getSelection();
         if (!sel || !sel.rangeCount) return;
@@ -3744,6 +3758,11 @@ const EditorArea = styled.div<{
     padding-bottom: 0.5rem;
   }
 
+  /* adjacent code blocks would otherwise touch */
+  [data-cm-block-id] + [data-cm-block-id] {
+    margin-top: 6px;
+  }
+
   ${({ $mode }) =>
     $mode === "view-only" &&
     css`
@@ -3897,6 +3916,57 @@ const ToolbarButton = styled.button<{
   }
   ${({ $style }) => $style}
 `;
+
+const TEXT_BLOCKS = "p, h1, h2, h3, h4, h5, h6, li";
+
+/**
+ * Deletes a selection that starts at the very start of a block and ends in a
+ * later one, so the block it ends in keeps its own type instead of taking the
+ * first block's, as the browser's own delete would. False when that doesn't apply.
+ */
+function deleteFromBlockStart(range: Range, root: HTMLElement): boolean {
+  if (range.collapsed) return false;
+  const blockOf = (node: Node) =>
+    (node instanceof Element ? node : node.parentElement)?.closest(TEXT_BLOCKS);
+  const startBlock = blockOf(range.startContainer);
+  const endBlock = blockOf(range.endContainer);
+  if (
+    !startBlock ||
+    !endBlock ||
+    !root.contains(startBlock) ||
+    !root.contains(endBlock) ||
+    startBlock.contains(endBlock) ||
+    endBlock.contains(startBlock)
+  ) {
+    return false;
+  }
+
+  // only a selection taking the first block whole
+  const before = document.createRange();
+  before.setStart(startBlock, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  if (before.toString() !== "") return false;
+
+  range.deleteContents();
+  const list = startBlock.parentElement;
+  startBlock.remove();
+  // a list left without items goes with its last one
+  if (list?.matches("ul, ol") && list !== root && !list.children.length) {
+    list.remove();
+  }
+  // an emptied block keeps its height until typed in
+  if (!endBlock.textContent && !endBlock.querySelector("br, img")) {
+    endBlock.appendChild(document.createElement("br"));
+  }
+
+  const caret = document.createRange();
+  caret.setStart(endBlock, 0);
+  caret.collapse(true);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(caret);
+  return true;
+}
 
 function createCheckboxWrapper(
   isChecked: boolean,

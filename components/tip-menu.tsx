@@ -199,6 +199,8 @@ function TipMenuItem({
       aria-label="tip-menu-item"
       onMouseDown={(e) => {
         if (disabled) return;
+        // focus and caret stay where the item's action puts them, eg. in an editor
+        e.preventDefault();
         onClick?.(e);
       }}
       $theme={tipMenuTheme}
