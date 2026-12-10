@@ -126,6 +126,26 @@ describe("RichEditor", () => {
     });
   });
 
+  context("heading menu", () => {
+    context("when picking a heading", () => {
+      it("keeps the caret in the editor, so typing goes on in the heading", () => {
+        cy.findByRole("textbox").click().type("{moveToEnd}{enter}Hello");
+        // real presses, so focus moves to the menu as a mouse moves it
+        cy.findByLabelText("rich-editor-toolbar-heading-menu").realClick();
+        cy.findByText("Heading 1").realClick();
+
+        cy.findByRole("textbox").should("be.focused");
+        cy.window().then((win) => {
+          const anchor = win.getSelection()?.anchorNode;
+          const at = anchor instanceof Element ? anchor : anchor?.parentElement;
+          expect(at?.closest("h1"), "caret inside the new heading").to.exist;
+        });
+        cy.realType(" world");
+        cy.get("h1").last().should("have.text", "Hello world");
+      });
+    });
+  });
+
   context("mode", () => {
     context("when given default (text-editor)", () => {
       it("renders normal component", () => {
