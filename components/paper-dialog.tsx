@@ -66,7 +66,7 @@ export interface PaperDialogProps {
   closable?: boolean | PaperDialogClosable;
   styles?: PaperDialogStyles;
   onChange?: (state: PaperDialogState, trigger?: PaperDialogTrigger) => void;
-  /** Asked before any close; resolving false keeps the dialog open, eg. for unsaved changes */
+  /** Asked before any close; false, returned or resolved later (eg. after a confirm), keeps it open */
   onBeforeClose?: (trigger: PaperDialogTrigger) => boolean | Promise<boolean>;
   icons?: PaperDialogIcons;
   id?: string;

@@ -16,6 +16,7 @@ import {
   RiSubtractLine,
 } from "@remixicon/react";
 import { Messagebox } from "./messagebox";
+import { Dialog } from "./dialog";
 import { generateSentence } from "./../lib/text";
 
 const meta: Meta<typeof PaperDialog> = {
@@ -183,6 +184,16 @@ Each icon accepts:
       description:
         "Callback fired after the dialog for closed, minimized, and restored condition",
       action: "closed",
+    },
+    onBeforeClose: {
+      description:
+        "Called before any close, with its trigger. Return `false`, or a promise resolving to it, to keep the dialog open.",
+      table: {
+        type: {
+          summary:
+            "(trigger: PaperDialogTrigger) => boolean | Promise<boolean>",
+        },
+      },
     },
   },
 };
@@ -628,6 +639,72 @@ export const NonClosable: Story = {
             </p>
           </div>
         </PaperDialog>
+      </div>
+    );
+  },
+};
+
+export const ConfirmBeforeClose: Story = {
+  render: () => {
+    const dialogRef = useRef<PaperDialogRef>(null);
+    const [isDirty, setIsDirty] = useState(true);
+    const [isAsking, setIsAsking] = useState(false);
+    // settles the pending close once the confirm is answered
+    const answer = useRef<(close: boolean) => void>(null);
+
+    const reply = (close: boolean) => {
+      setIsAsking(false);
+      answer.current?.(close);
+    };
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        <Button onClick={() => dialogRef.current?.openDialog()}>Open</Button>
+
+        <PaperDialog
+          width="35vw"
+          ref={dialogRef}
+          styles={{ contentStyle: { padding: "36px", gap: "16px" } }}
+          onBeforeClose={() =>
+            !isDirty ||
+            new Promise<boolean>((resolve) => {
+              answer.current = resolve;
+              setIsAsking(true);
+            })
+          }
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <h2 style={{ fontSize: "24px", fontWeight: "bold" }}>
+              Confirm Before Close
+            </h2>
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              While this holds unsaved changes, closing it any way asks first,
+              and the dialog stays open unless you discard them.
+            </p>
+            <label style={{ display: "flex", gap: "8px", fontSize: "14px" }}>
+              <input
+                type="checkbox"
+                checked={isDirty}
+                onChange={(e) => setIsDirty(e.target.checked)}
+              />
+              Has unsaved changes
+            </label>
+          </div>
+        </PaperDialog>
+
+        <Dialog
+          isOpen={isAsking}
+          title="Discard unsaved changes?"
+          subtitle="Closing drops the changes you haven't saved."
+          actions={[
+            { id: "keep", caption: "Keep editing" },
+            { id: "discard", caption: "Discard", variant: "danger" },
+          ]}
+          onClick={({ buttonId }) => reply(buttonId === "discard")}
+          onVisibilityChange={(isOpen) => {
+            if (!isOpen) reply(false);
+          }}
+        />
       </div>
     );
   },
