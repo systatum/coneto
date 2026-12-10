@@ -16,6 +16,7 @@ import {
 } from "@remixicon/react";
 import { generateSentence } from "./../../lib/text";
 import { Badge } from "./../../components/badge";
+import { PaperDialog } from "./../../components/paper-dialog";
 
 describe("RichEditor", () => {
   function ProductRichEditor(props: RichEditorProps) {
@@ -755,6 +756,48 @@ describe("RichEditor", () => {
             "have.text",
             "2 / 4"
           );
+        });
+      });
+
+      it("keeps escape from closing a paper dialog around it", () => {
+        cy.mount(
+          <PaperDialog initialDialogState="restored">
+            <RichEditor value="abc" search={{ enabled: true }} />
+          </PaperDialog>
+        );
+        cy.findByLabelText("paper-dialog-wrapper").should("exist");
+        openSearch();
+        cy.findByLabelText("rich-editor-search-input").type("{esc}");
+
+        cy.findByLabelText("rich-editor-search").should("not.exist");
+        cy.findByLabelText("paper-dialog-wrapper").should("exist");
+      });
+
+      it("closes on its close button, back in the editor", () => {
+        cy.mount(<RichEditor value="abc" search={{ enabled: true }} />);
+        openSearch();
+        cy.findByLabelText("rich-editor-search-close").click();
+        cy.findByLabelText("rich-editor-search").should("not.exist");
+        cy.findByLabelText("rich-editor-content").should("be.focused");
+      });
+
+      context("when pressing ctrl+F again", () => {
+        it("closes from the find box", () => {
+          cy.mount(<RichEditor value="abc" search={{ enabled: true }} />);
+          openSearch();
+          cy.findByLabelText("rich-editor-search-input").trigger("keydown", {
+            key: "f",
+            ctrlKey: true,
+          });
+          cy.findByLabelText("rich-editor-search").should("not.exist");
+        });
+
+        it("closes from the editor", () => {
+          cy.mount(<RichEditor value="abc" search={{ enabled: true }} />);
+          openSearch();
+          cy.findByLabelText("rich-editor-search").should("exist");
+          openSearch();
+          cy.findByLabelText("rich-editor-search").should("not.exist");
         });
       });
 

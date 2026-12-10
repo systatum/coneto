@@ -16,6 +16,7 @@ import {
   RiAlignJustify,
   RiAlignLeft,
   RiAlignRight,
+  RiCloseLine,
   RiAttachment2,
   RiBold,
   RiCheckboxLine,
@@ -934,9 +935,13 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     // CSS highlights are named page-wide, so each editor names its own
     const searchHighlight = `rich-editor-search-${useId().replace(/[^\w-]/g, "")}`;
 
+    // for the shortcut's listener, set up once
+    const isSearchOpenRef = useRef(isSearchOpen);
+    isSearchOpenRef.current = isSearchOpen;
+
     const openSearch = () => {
       setIsSearchOpen(true);
-      // already open, the query is picked again for a new one
+      // the last query comes back picked, so typing replaces it
       requestAnimationFrame(() => {
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
@@ -1054,7 +1059,8 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
         if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
         if (event.key.toLowerCase() !== "f") return;
         event.preventDefault();
-        openSearch();
+        if (isSearchOpenRef.current) closeSearch();
+        else openSearch();
       };
       editor.addEventListener("keydown", onKeyDown, true);
       return () => editor.removeEventListener("keydown", onKeyDown, true);
@@ -3138,13 +3144,15 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
                     stepSearch(e.shiftKey);
                   } else if (e.key === "Escape") {
                     e.preventDefault();
+                    // only the bar closes, not a dialog around the editor
+                    e.stopPropagation();
                     closeSearch();
                   } else if (
                     (e.ctrlKey || e.metaKey) &&
                     e.key.toLowerCase() === "f"
                   ) {
                     e.preventDefault();
-                    searchInputRef.current?.select();
+                    closeSearch();
                   }
                 }}
               />
@@ -3154,6 +3162,15 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
               >
                 {searchIndex + 1} / {searchMatches.length}
               </SearchCount>
+              <SearchClose
+                type="button"
+                aria-label="rich-editor-search-close"
+                title="Close"
+                $theme={richEditorTheme}
+                onClick={closeSearch}
+              >
+                <RiCloseLine size={16} />
+              </SearchClose>
             </SearchBar>
           )}
           <EditorArea
@@ -3448,6 +3465,21 @@ const SearchCount = styled.span<{ $theme: RichEditorThemeConfig }>`
   flex-shrink: 0;
   font-size: 12px;
   color: ${({ $theme }) => $theme.mutedTextColor ?? $theme.textColor};
+`;
+
+const SearchClose = styled.button<{ $theme: RichEditorThemeConfig }>`
+  display: flex;
+  flex-shrink: 0;
+  padding: 2px;
+  color: ${({ $theme }) => $theme.mutedTextColor ?? $theme.textColor};
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover {
+    background: ${({ $theme }) => $theme.toolbarButtonHover};
+  }
 `;
 
 const Wrapper = styled.div<{

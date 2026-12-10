@@ -264,7 +264,7 @@ A standalone CodeMirror-based code editor.
 <RichEditor search={{ enabled: true }} />
 \`\`\`
 
-Ctrl+F or Cmd+F opens a find bar. Matches ignore case, include code blocks, and are highlighted without changing the content. Enter and Shift+Enter move between them, and Escape closes the bar.
+Ctrl+F or Cmd+F opens and closes a find bar. Matches ignore case, include code blocks, and are highlighted without changing the content. Enter and Shift+Enter move between them, and Escape or the bar's close button closes it.
 
 ---
 
