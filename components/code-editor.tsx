@@ -842,7 +842,11 @@ function hydrateFencedCodeEditors(
 
     pre.dataset.cmHydrated = "true";
 
-    const rawCode = codeEl?.textContent ?? pre.textContent ?? "";
+    // marked's code renderer ends the code with a newline the block never held
+    const rawCode = (codeEl?.textContent ?? pre.textContent ?? "").replace(
+      /\n$/,
+      ""
+    );
     const langMatch = langClass.match(/language-(\w+)/);
     const lang = langMatch ? langMatch[1] : "plaintext";
 
@@ -884,7 +888,13 @@ function addFencedCodeRule(ts: TurndownService) {
       const codeEl = (node as HTMLElement).querySelector("code")!;
       const lang = (codeEl.className.match(/language-(\w+)/) || [])[1] || "";
       const code = codeEl.textContent || "";
-      return `\n\`\`\`${lang}\n${code}\n\`\`\`\n`;
+      // the fence outruns any backticks in the code, so they can't close it early
+      let longestRun = 0;
+      for (const [run] of code.matchAll(/`+/g)) {
+        longestRun = Math.max(longestRun, run.length);
+      }
+      const fence = "`".repeat(Math.max(3, longestRun + 1));
+      return `\n${fence}${lang}\n${code}\n${fence}\n`;
     },
   });
 }
@@ -997,13 +1007,16 @@ function addFencedCodeMarkedExtension() {
           return src.indexOf("```");
         },
         tokenizer(src) {
-          const match = src.match(/^```(\w*)\n([\s\S]*?)```/);
+          // a block closes at a line holding a fence at least as long as its opening one
+          const match = src.match(
+            /^(`{3,})(\w*)\n(?:([\s\S]*?)\n)?\1`*[ \t]*(?:\n|$)/
+          );
           if (match) {
             return {
               type: "code",
               raw: match[0],
-              lang: match[1],
-              text: match[2],
+              lang: match[2],
+              text: match[3] ?? "",
             };
           }
         },
