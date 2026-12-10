@@ -92,6 +92,7 @@ export interface RichEditorProps {
   formatting?: RichEditorFormatting;
   fileAttacher?: RichEditorFileAttacher;
   labels?: RichEditorLabels;
+  search?: RichEditorSearch;
   icons?: RichEditorIcons;
 }
 
@@ -101,6 +102,12 @@ export interface RichEditorIcons {
 
 export interface RichEditorLabels {
   attachFileDialogTitle?: string;
+  searchPlaceholder?: string;
+}
+
+export interface RichEditorSearch {
+  /** Lets Ctrl+F or Cmd+F open a find bar over the editor; off unless true */
+  enabled?: boolean;
 }
 
 export type RichEditorTokenRenderer = Record<string, TokenRenderer>;
@@ -402,6 +409,7 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       fileAttacher,
       labels,
       icons,
+      search,
     },
     ref
   ) => {
@@ -420,7 +428,10 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
       allowImageResizing = true,
     } = formatting ?? {};
 
-    const { attachFileDialogTitle = "Attach file" } = labels ?? {};
+    const {
+      attachFileDialogTitle = "Attach file",
+      searchPlaceholder = "Find",
+    } = labels ?? {};
 
     const {
       languageOptions: _languageOptions = Object.values(RichEditorCodeLanguage),
@@ -905,6 +916,64 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
     }
 
     const editorRef = useRef<HTMLDivElement>(null);
+
+    const isSearchEnabled = search?.enabled === true;
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [searchMatches, setSearchMatches] = useState<Range[]>([]);
+    // -1 until enter picks a match
+    const [searchIndex, setSearchIndex] = useState(-1);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+
+    const openSearch = () => {
+      setIsSearchOpen(true);
+      // already open, the query is picked again for a new one
+      requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      });
+    };
+
+    const closeSearch = () => {
+      setIsSearchOpen(false);
+      setSearchMatches([]);
+      setSearchIndex(-1);
+      editorRef.current?.focus();
+    };
+
+    /** Moves to the next match, or the previous one, wrapping at either end */
+    const stepSearch = (backwards: boolean) => {
+      const count = searchMatches.length;
+      if (!count) return;
+      const next = backwards
+        ? (searchIndex <= 0 ? count : searchIndex) - 1
+        : (searchIndex + 1) % count;
+      setSearchIndex(next);
+      searchMatches[next].startContainer.parentElement?.scrollIntoView({
+        block: "center",
+        inline: "nearest",
+      });
+    };
+
+    useEffect(() => {
+      if (!isSearchOpen || !editorRef.current) return;
+      setSearchMatches(findTextMatches(editorRef.current, searchQuery));
+      setSearchIndex(-1);
+    }, [isSearchOpen, searchQuery]);
+
+    // a native listener, since code blocks are React roots of their own
+    useEffect(() => {
+      const editor = editorRef.current;
+      if (!isSearchEnabled || !editor) return;
+      const onKeyDown = (event: globalThis.KeyboardEvent) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        if (event.key.toLowerCase() !== "f") return;
+        event.preventDefault();
+        openSearch();
+      };
+      editor.addEventListener("keydown", onKeyDown);
+      return () => editor.removeEventListener("keydown", onKeyDown);
+    }, [isSearchEnabled]);
     const savedSelection = useRef<Range | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
     const tableMenuRef = useRef<HTMLDivElement | null>(null);
@@ -2965,6 +3034,43 @@ const RichEditor = forwardRef<RichEditorRef, RichEditorProps>(
           toolbarPosition={toolbarPosition}
           theme={richEditorTheme}
         >
+          {isSearchEnabled && isSearchOpen && (
+            <SearchBar
+              aria-label="rich-editor-search"
+              $theme={richEditorTheme}
+              $belowToolbar={mode !== "view-only" && toolbarPosition === "top"}
+            >
+              <SearchInput
+                ref={searchInputRef}
+                aria-label="rich-editor-search-input"
+                placeholder={searchPlaceholder}
+                value={searchQuery}
+                $theme={richEditorTheme}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    stepSearch(e.shiftKey);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    closeSearch();
+                  } else if (
+                    (e.ctrlKey || e.metaKey) &&
+                    e.key.toLowerCase() === "f"
+                  ) {
+                    e.preventDefault();
+                    searchInputRef.current?.select();
+                  }
+                }}
+              />
+              <SearchCount
+                aria-label="rich-editor-search-count"
+                $theme={richEditorTheme}
+              >
+                {searchIndex + 1} / {searchMatches.length}
+              </SearchCount>
+            </SearchBar>
+          )}
           <EditorArea
             ref={editorRef}
             role="textbox"
@@ -3217,6 +3323,46 @@ function RichEditorToolbarButton({
     </ToolbarButton>
   );
 }
+
+const SearchBar = styled.div<{
+  $theme: RichEditorThemeConfig;
+  $belowToolbar: boolean;
+}>`
+  position: absolute;
+  z-index: 3;
+  right: 8px;
+  top: ${({ $belowToolbar }) =>
+    $belowToolbar
+      ? "calc(var(--rich-editor-toolbar-height, 37px) + 8px)"
+      : "8px"};
+  width: min(450px, 40%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid ${({ $theme }) => $theme.borderColor};
+  border-radius: 4px;
+  background: ${({ $theme }) =>
+    $theme.toolbarBackground ?? $theme.backgroundColor};
+  box-shadow: 0 2px 6px -3px #5b5b5b;
+`;
+
+const SearchInput = styled.input<{ $theme: RichEditorThemeConfig }>`
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 14px;
+  color: ${({ $theme }) => $theme.textColor};
+  background: transparent;
+  border: none;
+  outline: none;
+`;
+
+const SearchCount = styled.span<{ $theme: RichEditorThemeConfig }>`
+  flex-shrink: 0;
+  font-size: 12px;
+  color: ${({ $theme }) => $theme.mutedTextColor ?? $theme.textColor};
+`;
 
 const Wrapper = styled.div<{
   $containerStyle?: CSSProp;
@@ -3918,6 +4064,61 @@ const ToolbarButton = styled.button<{
 `;
 
 const TEXT_BLOCKS = "p, h1, h2, h3, h4, h5, h6, li";
+const SEARCH_BLOCKS = `${TEXT_BLOCKS}, td, th, blockquote`;
+
+/**
+ * Finds the query, ignoring case, in the editor's text outside code blocks.
+ * A match stays within one block, but may span formatting, eg. "Hel" + bold "lo".
+ */
+function findTextMatches(root: HTMLElement, query: string): Range[] {
+  if (!query) return [];
+  const needle = query.toLowerCase();
+
+  const textsByBlock = new Map<Element, Text[]>();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.parentElement?.closest("[data-cm-block-id]")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const block = node.parentElement?.closest(SEARCH_BLOCKS) ?? root;
+    const texts = textsByBlock.get(block) ?? [];
+    texts.push(node as Text);
+    textsByBlock.set(block, texts);
+  }
+
+  const matches: Range[] = [];
+  for (const texts of textsByBlock.values()) {
+    const haystack = texts
+      .map((text) => text.data)
+      .join("")
+      .toLowerCase();
+    // where each text node starts in the block's joined text
+    const starts: number[] = [];
+    texts.reduce((at, text) => (starts.push(at), at + text.data.length), 0);
+    const pointAt = (offset: number, isEnd: boolean): [Text, number] => {
+      let i = starts.length - 1;
+      while (i > 0 && (isEnd ? starts[i] >= offset : starts[i] > offset)) i--;
+      return [texts[i], offset - starts[i]];
+    };
+
+    for (
+      let at = haystack.indexOf(needle);
+      at !== -1;
+      at = haystack.indexOf(needle, at + needle.length)
+    ) {
+      const range = document.createRange();
+      range.setStart(...pointAt(at, false));
+      range.setEnd(...pointAt(at + needle.length, true));
+      matches.push(range);
+    }
+  }
+
+  return matches.sort((a, b) =>
+    a.compareBoundaryPoints(Range.START_TO_START, b)
+  );
+}
 
 /**
  * Deletes a selection that starts at the very start of a block and ends in a

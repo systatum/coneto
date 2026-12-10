@@ -417,6 +417,117 @@ describe("RichEditor", () => {
     });
   });
 
+  context("search", () => {
+    function openSearch(modifier: "ctrlKey" | "metaKey" = "ctrlKey") {
+      cy.findByLabelText("rich-editor-content").realClick();
+      cy.findByLabelText("rich-editor-content").trigger("keydown", {
+        key: "f",
+        [modifier]: true,
+      });
+    }
+
+    context("when not enabled", () => {
+      [undefined, { enabled: false }].forEach((search) => {
+        it(`shows no find bar with search ${JSON.stringify(search)}`, () => {
+          cy.mount(<RichEditor value="abc" search={search} />);
+          openSearch();
+          cy.findByLabelText("rich-editor-search").should("not.exist");
+        });
+      });
+    });
+
+    context("when enabled", () => {
+      ["ctrlKey", "metaKey"].forEach((modifier) => {
+        it(`opens the find bar on ${modifier}+F, focused`, () => {
+          cy.mount(<RichEditor value="abc" search={{ enabled: true }} />);
+          openSearch(modifier as "ctrlKey" | "metaKey");
+          cy.findByLabelText("rich-editor-search").should("be.visible");
+          cy.findByLabelText("rich-editor-search-input").should("be.focused");
+        });
+      });
+
+      it("counts the matches, then steps through them on enter", () => {
+        cy.mount(
+          <RichEditor
+            mode="markdown-editor"
+            value={"Apple pie\n\nan apple\n\nAPPLE"}
+            search={{ enabled: true }}
+          />
+        );
+        openSearch();
+        cy.findByLabelText("rich-editor-search-input").type("apple");
+        cy.findByLabelText("rich-editor-search-count").should(
+          "have.text",
+          "0 / 3"
+        );
+
+        cy.findByLabelText("rich-editor-search-input").type("{enter}");
+        cy.findByLabelText("rich-editor-search-count").should(
+          "have.text",
+          "1 / 3"
+        );
+        cy.findByLabelText("rich-editor-search-input").type(
+          "{enter}{enter}{enter}"
+        );
+        cy.findByLabelText("rich-editor-search-count").should(
+          "have.text",
+          "1 / 3"
+        );
+        cy.findByLabelText("rich-editor-search-input").type("{shift}{enter}");
+        cy.findByLabelText("rich-editor-search-count").should(
+          "have.text",
+          "3 / 3"
+        );
+      });
+
+      it("finds text split by formatting", () => {
+        cy.mount(
+          <RichEditor
+            mode="markdown-editor"
+            value={"Hel**lo** there, hello"}
+            search={{ enabled: true }}
+          />
+        );
+        openSearch();
+        cy.findByLabelText("rich-editor-search-input").type("hello");
+        cy.findByLabelText("rich-editor-search-count").should(
+          "have.text",
+          "0 / 2"
+        );
+      });
+
+      it("scrolls the current match into view", () => {
+        const lines = Array.from({ length: 60 }, (_, i) => `Line ${i}`);
+        cy.mount(
+          <RichEditor
+            mode="markdown-editor"
+            height={200}
+            value={[...lines, "needle"].join("\n\n")}
+            search={{ enabled: true }}
+          />
+        );
+        openSearch();
+        cy.findByLabelText("rich-editor-search-input").type("needle{enter}");
+
+        cy.findByLabelText("rich-editor-content").then(($editor) => {
+          const editor = $editor[0].getBoundingClientRect();
+          const needle = [...$editor[0].querySelectorAll("p")]
+            .find((p) => p.textContent === "needle")!
+            .getBoundingClientRect();
+          expect(needle.top).to.be.within(editor.top, editor.bottom);
+        });
+      });
+
+      it("closes on escape, back in the editor", () => {
+        cy.mount(<RichEditor value="abc" search={{ enabled: true }} />);
+        openSearch();
+        cy.findByLabelText("rich-editor-search-input").type("{esc}");
+        cy.findByLabelText("rich-editor-search").should("not.exist");
+        cy.findByLabelText("rich-editor-content").should("be.focused");
+      });
+    });
+  });
+
   context("headings after a paragraph line", () => {
     it("renders single-newline headings as real headings on load", () => {
       cy.mount(
