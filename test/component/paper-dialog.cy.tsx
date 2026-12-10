@@ -1109,6 +1109,23 @@ describe("PaperDialog", () => {
         cy.get("body").type("{esc}");
         expectStillOpen("escape");
       });
+
+      it("stays open when it refuses later, eg. after a confirm", () => {
+        cy.mount(
+          <ProductPaperDialog
+            onChange={cy.stub().as("change")}
+            onBeforeClose={() =>
+              new Promise((resolve) => setTimeout(() => resolve(false), 100))
+            }
+          />
+        );
+        cy.findAllByRole("button").eq(0).should("exist").click();
+        cy.findByLabelText("paper-dialog-toggle-close").click();
+
+        cy.wait(300);
+        cy.get("@change").should("not.have.been.calledWith", "closed");
+        cy.findByLabelText("paper-dialog-wrapper").should("exist");
+      });
     });
 
     context("when it allows, even later", () => {
