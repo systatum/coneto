@@ -126,6 +126,30 @@ describe("RichEditor", () => {
     });
   });
 
+  context("search", () => {
+    it("finds text and code with ctrl+f, stepping on enter", () => {
+      cy.visit(getIdContent("input-elements-richeditor--search"));
+      cy.findAllByLabelText("rich-editor-code").should("have.length", 1);
+      cy.findByLabelText("rich-editor-content").realClick();
+      cy.realPress(["Control", "f"]);
+      cy.findByLabelText("rich-editor-search-input")
+        .should("be.focused")
+        .type("apple");
+      cy.findByLabelText("rich-editor-search-count").should(
+        "have.text",
+        "0 / 6"
+      );
+
+      cy.realPress("Enter");
+      cy.findByLabelText("rich-editor-search-count").should(
+        "have.text",
+        "1 / 6"
+      );
+      cy.realPress("Escape");
+      cy.findByLabelText("rich-editor-search").should("not.exist");
+    });
+  });
+
   context("heading menu", () => {
     context("when picking a heading", () => {
       it("keeps the caret in the editor, so typing goes on in the heading", () => {

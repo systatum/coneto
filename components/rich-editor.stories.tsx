@@ -222,12 +222,13 @@ const x = 1;
 - \`toolbarPosition\` — \`top\` | \`bottom\`
 - \`toolbarRightPanel\` — Custom React node
 - \`autogrow\` — Enable dynamic height
-- \`labels\` — Custom UI text: \`attachFileDialogTitle\` titles the attach file dialog, and defaults to "Attach file".
+- \`labels\` — Custom UI text: \`attachFileDialogTitle\` titles the attach file dialog, and defaults to "Attach file". \`searchPlaceholder\` is the find box's placeholder, and defaults to "Find".
 - \`icons\` — Custom toolbar icons as Figure props: \`attachFile\` replaces the attach file button's paperclip.
 - \`fileAttacher\` — Every FileDropBox prop for the attach file dialog, except \`onFileDropped\` receives one \`file\` and resolves to the content to insert at the caret, such as \`<img>\`, \`![]()\`, or a custom token. A rejection marks the file as failed and shows its message. A leading newline starts the content on its own line, and a trailing newline moves the caret to a new line below it, so \`\\n<img src="…">\\n\` puts an image on a line of its own. \`RichEditor.embedFile(file, { maxBytes })\` reads a file as a data URL for embedding, and rejects files over \`maxBytes\`, which defaults to 1 MB.
 - \`height\` — Fixed height
 - \`styles\` — Custom styling overrides
 - \`codeEditor\` — Code editor configuration
+- \`search\` — Find in the editor: \`{ enabled: true }\` turns it on. Off when missing.
 
 ---
 
@@ -254,6 +255,16 @@ A standalone CodeMirror-based code editor.
 - \`language\` — sets the active CodeMirror language
 - \`languageOptions\` — restricts the language switcher to a subset
 - \`actions\` — custom buttons injected into the CodeMirror toolbar
+
+---
+
+### 🔍 Search (\`search\`)
+
+\`\`\`tsx
+<RichEditor search={{ enabled: true }} />
+\`\`\`
+
+Ctrl+F or Cmd+F opens and closes a find bar. Matches ignore case, include code blocks, and are highlighted without changing the content. Enter and Shift+Enter move between them, and Escape or the bar's close button closes it.
 
 ---
 
@@ -1078,6 +1089,31 @@ export const CodeEditor: Story = {
         mode="code-editor"
         onChange={(e) => setValue(e)}
         value={value}
+      />
+    );
+  },
+};
+
+export const Search: Story = {
+  render: () => {
+    const [value, setValue] =
+      useState(`Press Ctrl+F or Cmd+F to find, say, "apple".
+
+An apple a day keeps the doctor away.
+
+\`\`\`python
+apples = ["apple", "Apple pie"]
+print(len(apples))
+\`\`\`
+
+Matches in code blocks count too.`);
+
+    return (
+      <RichEditor
+        mode="markdown-editor"
+        value={value}
+        onChange={setValue}
+        search={{ enabled: true }}
       />
     );
   },

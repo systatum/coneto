@@ -37,13 +37,22 @@ import { applyClassName } from "./../constants/classname";
  * a concern these can be swapped for dynamic `import()` per-language later.
  */
 
-import { EditorView, KeyBinding, keymap, lineNumbers } from "@codemirror/view";
+import {
+  Decoration,
+  DecorationSet,
+  EditorView,
+  KeyBinding,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view";
 import {
   Compartment,
   EditorSelection,
   EditorState,
   Extension,
   Prec,
+  StateEffect,
+  StateField,
   countColumn,
 } from "@codemirror/state";
 import {
@@ -362,6 +371,7 @@ function CodeEditor({
           closeBrackets(),
           autocompletion(),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+          searchMarks,
           keymap.of([
             ...editorKeymap,
             { key: "Enter", run: insertNewlineWithFallback },
@@ -667,6 +677,85 @@ const codeBlockRegistry = new Map<string, CodeEditor>();
 let blockIdCounter = 0;
 
 /** Returns the next unique block ID (e.g. "code-mirror-block-1"). */
+/** A find match in a code block, as offsets into its text */
+export interface CodeSearchMatch {
+  from: number;
+  to: number;
+}
+
+const setSearchMarks = StateEffect.define<{
+  matches: CodeSearchMatch[];
+  current: number;
+}>();
+
+// the rich editor's find matches, marked in the code they fall in
+const searchMarks = [
+  StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(marks, tr) {
+      marks = marks.map(tr.changes);
+      for (const effect of tr.effects) {
+        if (!effect.is(setSearchMarks)) continue;
+        const { matches, current } = effect.value;
+        marks = Decoration.set(
+          matches.map((match, i) =>
+            Decoration.mark({
+              class:
+                i === current
+                  ? "cm-search-match cm-search-match-current"
+                  : "cm-search-match",
+            }).range(match.from, match.to)
+          )
+        );
+      }
+      return marks;
+    },
+    provide: (field) => EditorView.decorations.from(field),
+  }),
+  EditorView.baseTheme({
+    ".cm-search-match": { backgroundColor: "rgba(250, 204, 21, 0.4)" },
+    ".cm-search-match-current": { backgroundColor: "rgba(249, 115, 22, 0.6)" },
+  }),
+];
+
+/** Returns the CodeMirror view inside a code block's element, if it has mounted */
+function viewOf(element: Element): EditorView | null {
+  const editor = element.querySelector(".cm-editor");
+  return editor instanceof HTMLElement ? EditorView.findFromDOM(editor) : null;
+}
+
+/** Finds the query, ignoring case, anywhere in a code block's text, drawn or not */
+function findSearchMatches(view: EditorView, query: string): CodeSearchMatch[] {
+  if (!query) return [];
+  const needle = query.toLowerCase();
+  const haystack = view.state.doc.toString().toLowerCase();
+  const matches: CodeSearchMatch[] = [];
+  for (
+    let at = haystack.indexOf(needle);
+    at !== -1;
+    at = haystack.indexOf(needle, at + needle.length)
+  ) {
+    matches.push({ from: at, to: at + needle.length });
+  }
+  return matches;
+}
+
+/** Marks a code block's find matches, the current one apart; no matches clears them */
+function showSearchMatches(
+  view: EditorView,
+  matches: CodeSearchMatch[],
+  current = -1
+) {
+  view.dispatch({ effects: setSearchMarks.of({ matches, current }) });
+}
+
+/** Scrolls a code block's match into the middle of the view, drawing its line if needed */
+function scrollToSearchMatch(view: EditorView, match: CodeSearchMatch) {
+  view.dispatch({
+    effects: EditorView.scrollIntoView(match.from, { y: "center" }),
+  });
+}
+
 function nextBlockId() {
   return `code-mirror-block-${++blockIdCounter}`;
 }
@@ -1035,5 +1124,9 @@ CodeEditor.Editor = RenderCodeEditor;
 CodeEditor.nextBlockId = nextBlockId;
 CodeEditor.exitToEditor = exitToEditor;
 CodeEditor.addFencedCodeMarkedExtension = addFencedCodeMarkedExtension;
+CodeEditor.viewOf = viewOf;
+CodeEditor.findSearchMatches = findSearchMatches;
+CodeEditor.showSearchMatches = showSearchMatches;
+CodeEditor.scrollToSearchMatch = scrollToSearchMatch;
 
 export { CodeEditor };
