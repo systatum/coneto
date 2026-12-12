@@ -1,5 +1,6 @@
 import { NavTab, NavTabTab } from "./../../components/nav-tab";
 import { Card } from "./../../components/card";
+import { ActionButton } from "./../../components/action-button";
 import {
   RiAddBoxLine,
   RiAtLine,
@@ -19,6 +20,36 @@ import { TableColumn, Table, TableAction } from "./../../components/table";
 import { ReactNode, useState } from "react";
 
 describe("ActionButton", () => {
+  context("isLoading", () => {
+    it("shows a spinner on the button", () => {
+      cy.mount(
+        <ActionButton caption="Run" icon={{ image: RiCheckLine }} isLoading />
+      );
+      cy.findByLabelText("action-button")
+        .findByLabelText("loading-spinner")
+        .should("exist");
+    });
+
+    it("shows no spinner unless loading", () => {
+      cy.mount(<ActionButton caption="Run" icon={{ image: RiCheckLine }} />);
+      cy.findByLabelText("loading-spinner").should("not.exist");
+    });
+
+    it("shows a spinner on a card's header action", () => {
+      cy.mount(
+        <Card
+          title="Editor"
+          headerActions={[{ caption: "Run", isLoading: true }]}
+        >
+          Content
+        </Card>
+      );
+      cy.findByLabelText("action-button")
+        .findByLabelText("loading-spinner")
+        .should("exist");
+    });
+  });
+
   context("card", () => {
     context("when given pressed", () => {
       function CardComponent() {

@@ -123,7 +123,8 @@ This component is ideal for dashboards, panels, grouped content, and modular UI 
     },
     headerActions: {
       control: false,
-      description: "List of action buttons displayed in the header.",
+      description:
+        "List of action buttons displayed in the header. An action's `isLoading` shows a spinner on it, eg. while it runs.",
     },
     closable: {
       control: "boolean",

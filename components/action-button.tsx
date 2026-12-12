@@ -22,6 +22,8 @@ export interface ActionButtonProps extends BaseAction {
   className?: string;
   pressed?: boolean;
   tipMenuSize?: TipMenuSize;
+  /** Shows a spinner on the button, eg. while its action runs */
+  isLoading?: boolean;
 }
 
 export interface ActionButtonStyles {
@@ -47,6 +49,7 @@ export function ActionButton({
   id,
   tipMenuSize = "sm",
   themeOverride,
+  isLoading,
 }: ActionButtonProps & {
   forTable?: boolean;
   themeOverride?: ActionButtonThemeConfig;
@@ -69,6 +72,7 @@ export function ActionButton({
       aria-label="action-button"
       subMenu={subMenu}
       disabled={disabled}
+      isLoading={isLoading}
       showSubMenuOn={showSubMenuOn}
       size="sm"
       tipMenuSize={tipMenuSize}
