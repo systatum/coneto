@@ -500,6 +500,8 @@ function CodeEditor({
   }, [lang, isLoaded]);
 
   const handleLangChange = (newLang: CodeEditorLanguage) => {
+    // the picker also reports its current pick when it merely closes
+    if (newLang === langRef.current) return;
     setLang(newLang);
     onChange?.(editorRef.current?.state.doc.toString() ?? "", newLang);
   };

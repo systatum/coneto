@@ -3001,6 +3001,45 @@ describe("RichEditor", () => {
       });
     });
 
+    context("when closing a code block's language picker", () => {
+      function openPicker() {
+        cy.mount(
+          <div style={{ padding: 20 }}>
+            <RichEditor
+              mode="markdown-editor"
+              value={"Intro\n\n```shell\necho hi\n```\n"}
+              codeEditor={{ languageOptions: ["py", "sh", "md"] }}
+              onChange={cy.stub().as("change")}
+            />
+          </div>
+        );
+        cy.findAllByLabelText("rich-editor-code").should("have.length", 1);
+        cy.findByRole("combobox").realClick();
+      }
+
+      it("reports no change when closed by clicking away", () => {
+        openPicker();
+        cy.contains("Intro").realClick();
+        cy.wait(300);
+        cy.get("@change").should("not.have.been.called");
+      });
+
+      it("reports no change when the same language is picked", () => {
+        openPicker();
+        cy.findByRole("option", { name: "Shell" }).realClick();
+        cy.wait(300);
+        cy.get("@change").should("not.have.been.called");
+      });
+
+      it("reports a change when another language is picked", () => {
+        openPicker();
+        cy.findByRole("option", { name: "Python" }).realClick();
+        cy.get("@change")
+          .its("lastCall.args.0")
+          .should("match", /```python\necho hi\n```/);
+      });
+    });
+
     context("when editing inside a code block", () => {
       function lastMarkdown() {
         return cy.get("@change").its("lastCall.args.0");
