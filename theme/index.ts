@@ -97,6 +97,9 @@ export interface CalendarThemeConfig extends BodyThemeConfig {
   highlightedDateTextColor?: string;
   hightlightDateColor?: string;
 
+  hoverDateBackgroundColor?: string;
+  hoverDateTextColor?: string;
+
   mobileBackgroundColor?: string;
   mobileBorderColor?: string;
 

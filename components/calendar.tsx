@@ -756,12 +756,13 @@ function BaseCalendar({
               `,
               self: css`
                 color: ${calendarTheme?.textColor};
-                width: 100%;
+                width: fit-content;
+                flex: 0 0 auto;
                 max-height: 34px;
-                max-width: 60px;
+                max-width: none;
                 font-size: 0.75rem;
-                padding-left: 0.5rem;
-                padding-right: 0.5rem;
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
                 box-shadow: none;
                 &:hover {
                   color: ${calendarTheme?.textColor};
@@ -1260,6 +1261,28 @@ export const DateCell = styled.span<{
             color: ${$theme?.rangeDateTextColor || "#61a9f9"};
           `
         : null};
+
+  ${({
+    $isDisabled,
+    $isWeekend,
+    $disableWeekend,
+    $isCurrentDate,
+    $isPickingProcess,
+    $theme,
+  }) =>
+    !$isDisabled &&
+    !($isWeekend && $disableWeekend) &&
+    !$isCurrentDate &&
+    !$isPickingProcess
+      ? css`
+          &:hover {
+            background-color: ${$theme?.hoverDateBackgroundColor || "#eff6ff"};
+            color: ${$theme?.hoverDateTextColor ||
+            $theme?.hightlightDateColor ||
+            "#61a9f9"};
+          }
+        `
+      : null};
 
   ${({ $style }) => $style}
 `;

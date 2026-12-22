@@ -370,6 +370,8 @@ export function createCalendarTheme(
 
       highlightedDateTextColor: "white",
       hightlightDateColor: "#61a9f9",
+      hoverDateBackgroundColor: "#eff6ff",
+      hoverDateTextColor: "#61a9f9",
       rangeDateBackgroundColor: "#dbeafe",
       rangeDateTextColor: "#61a9f9",
 

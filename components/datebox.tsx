@@ -188,7 +188,7 @@ function CalendarDrawer(props: CalendarDrawerProps) {
   )?.reference;
   const referenceWidth = reference?.current?.getBoundingClientRect().width;
   const calendarWidth = referenceWidth
-    ? Math.max(300, referenceWidth * 1.5)
+    ? Math.min(320, Math.max(300, referenceWidth * 1.5))
     : undefined;
 
   const calendarStyle: CalendarStyles = {
